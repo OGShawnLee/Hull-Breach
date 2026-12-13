@@ -1,0 +1,158 @@
+import * as T from 'three'
+import type { EventBus } from '../core/EventBus'
+import { EnemyMesh, type Part } from '../graphics/meshes/EnemyMesh'
+import { clearance, slide } from '../physics/Collision'
+import type { Spawn } from '../world/LevelTypes'
+import type { Player } from './Player'
+
+const damageTable = () => ({ head: 2, torso: 9, leftArm: 2, rightArm: 2, leftLeg: 2, rightLeg: 2 })
+
+export class Enemy {
+  readonly mesh = new EnemyMesh()
+  readonly position = this.mesh.root.position
+  readonly severed = new Set<Part>()
+  dead = false
+  active = false
+  private hp = damageTable()
+  private stride = 0
+  private exposure = 0
+  private alert = 0
+  private pace = 0
+  private side = 1
+  private cooldown = 0
+  private strike = 0
+  private crawl = 0
+  private collapse = 0
+  private stagger = 0
+  private readonly delta = new T.Vector3()
+
+  constructor(private readonly spawn: Spawn, private readonly bus: EventBus) {
+    this.reset()
+  }
+
+  reset() {
+    this.mesh.reset()
+    this.position.set(this.spawn.at[0], 0, this.spawn.at[1])
+    this.mesh.root.rotation.y = 0
+    this.hp = damageTable()
+    this.side = 1
+    this.alert = this.pace = this.exposure = 0
+    this.active = this.dead = false
+    this.severed.clear()
+    this.stride = this.crawl = this.strike = this.stagger = this.cooldown = this.collapse = 0
+    this.mesh.pose(0, 0, 0, 0, 0, 0, 0)
+  }
+
+  private wake() {
+    if (this.active) return
+    this.active = true
+    this.bus.emit('screech')
+  }
+
+  hit(part: Part, damage: number) {
+    if (this.dead || this.severed.has(part)) return false
+    this.wake()
+    this.hp[part] -= part === 'torso' ? damage * 0.65 : damage
+    this.stagger = 0.67
+    if (this.hp[part] > 0) return false
+    if (part !== 'torso') {
+      this.severed.add(part)
+      this.stagger = 1
+      this.strike = 0
+      this.bus.emit('sever')
+    }
+    this.dead = this.severed.size >= 2 || this.hp.torso <= 0
+    if (this.dead) this.bus.emit('screech')
+    return part !== 'torso'
+  }
+
+  update(dt: number, t: number, player: Player, boxes: readonly T.Box3[], others: Enemy[]) {
+    const d = this.delta.subVectors(player.position, this.position)
+    const distance = d.length()
+    let moving = false
+    const legLost = this.severed.has('leftLeg') || this.severed.has('rightLeg')
+    this.crawl = T.MathUtils.damp(this.crawl, legLost ? 1 : 0, 9, dt)
+    this.stagger = Math.max(0, this.stagger - dt * 3.7)
+    if (this.dead) {
+      this.collapse = Math.min(1, this.collapse + dt * 1.86)
+      this.strike = 0
+    } else {
+      if (!this.active) {
+        this.exposure = player.light.illuminates(this.position, boxes)
+          ? this.exposure + dt
+          : Math.max(0, this.exposure - dt * 2)
+        if (distance < this.spawn.wakeDistance || this.exposure >= 0.32) this.wake()
+      }
+      if (this.active) {
+        this.mesh.root.rotation.y = Math.atan2(d.x, d.z)
+        this.cooldown -= dt
+        const range = legLost ? 1.57 : 1.31
+        const close = distance < range && clearance(this.position, player.position, boxes) >= distance - 0.01
+        if (this.strike > 0) {
+          const prev = this.strike
+          this.strike = Math.max(0, this.strike - dt)
+          if (prev > 0.22 && this.strike <= 0.22 && close) player.damage(25)
+        } else if (close && this.cooldown <= 0) {
+          this.side = this.severed.has('leftArm') ? -1 : this.severed.has('rightArm') ? 1 : -this.side
+          this.strike = 0.63
+          this.cooldown = 1.49
+          this.bus.emit('screech')
+        } else if (!close || distance > range - 0.21) {
+          moving = true
+          d.normalize()
+          // Deflect around the near corners of cargo when it blocks a pursuit.
+          for (let i = 4; i < boxes.length; i++) {
+            const { min, max } = boxes[i]!
+            const p = this.position,
+              r = 0.38
+            if (
+              p.x > min.x - r &&
+              p.x < max.x + r &&
+              ((p.z <= min.z && p.z > min.z - r && d.z > 0) || (p.z >= max.z && p.z < max.z + r && d.z < 0))
+            ) {
+              d.x = min.x + max.x < 0 ? 1 : -1
+            }
+            if (
+              p.z > min.z - r &&
+              p.z < max.z + r &&
+              ((p.x <= min.x && p.x > min.x - r && d.x > 0) || (p.x >= max.x && p.x < max.x + r && d.x < 0))
+            ) {
+              d.z = player.position.z > p.z ? 1 : -1
+            }
+          }
+          const speed = this.spawn.speed * (1 - this.crawl * 0.63) * (1 - this.stagger * 0.83)
+          d.setLength(speed * dt)
+          for (const other of others) {
+            if (other === this || other.dead) continue
+            const sep = this.position.distanceTo(other.position)
+            if (sep < 0.88)
+              d.addScaledVector(
+                new T.Vector3().subVectors(this.position, other.position),
+                (0.88 - sep) * dt * 4
+              )
+          }
+          slide(this.position, d, 0.32, boxes)
+          this.stride += dt * (legLost ? 4 : 7.3)
+        }
+      }
+    }
+    this.pace = T.MathUtils.damp(this.pace, moving ? 1 : 0, 13, dt)
+    this.alert = T.MathUtils.damp(this.alert, this.active ? 1 : 0, 7, dt)
+    // Lift, sweep through the damage frame, then recover.
+    const windup = T.MathUtils.smoothstep(this.strike, 0.42, 0.63)
+    const contact = T.MathUtils.smoothstep(this.strike, 0.01, 0.22)
+    const strike = contact * (1 - 1.73 * T.MathUtils.smoothstep(this.strike, 0.22, 0.42) + 0.73 * windup)
+    this.mesh.pose(
+      t + this.spawn.at[0],
+      this.stride,
+      this.pace,
+      this.crawl,
+      strike,
+      this.collapse,
+      this.stagger,
+      this.alert,
+      this.side
+    )
+    this.mesh.root.updateMatrixWorld(true)
+  }
+}

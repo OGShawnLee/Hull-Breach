@@ -1,0 +1,274 @@
+import * as T from 'three'
+import { CorridorKit } from './meshes/CorridorKit'
+import { haze, randomSource } from './Materials'
+import type { Level } from '../world/LevelTypes'
+import type { SuitLight } from '../game/Player'
+import { clearance } from '../physics/Collision'
+
+const V = T.Vector3
+const origin = new V()
+const forward = new V()
+const lateral = new V()
+
+function flashlight() {
+  const g = new T.Group()
+  const lamp = new T.SpotLight(0xd4e7e6, 9, 8, 0.61, 0.74, 0.72)
+  lamp.position.set(0, 0, 0)
+  lamp.target.position.z = -1
+  g.add(lamp, lamp.target)
+  // Fade the light volume along its length and around the cone silhouette.
+  const geometry = new T.CylinderGeometry(0.012, 1, 1, 32, 1, true)
+  geometry.translate(0, -0.5, 0).rotateX(Math.PI / 2)
+  const beam = new T.Mesh(
+    geometry,
+    new T.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      side: T.DoubleSide,
+      blending: T.AdditiveBlending,
+      uniforms: { focus: { value: 0 } },
+      vertexShader: `
+      varying vec3 n, v;
+      varying float falloff;
+      void main(){
+        vec4 p = modelViewMatrix * vec4(position,1.);
+        n = normalMatrix * normal;
+        v = -p.xyz;
+        falloff = uv.y;
+        gl_Position = projectionMatrix * p;
+      }`,
+      fragmentShader: `
+      uniform float focus;
+      varying vec3 n, v;
+      varying float falloff;
+      void main(){
+        float facing = abs(dot(normalize(n),normalize(v)));
+        gl_FragColor=vec4(0.67,0.83,0.8,mix(0.12,0.22,focus)*falloff*falloff*(1.-smoothstep(.88,1.,falloff))*smoothstep(0.,.22,facing));
+      }`,
+    })
+  )
+  g.add(beam)
+  const axis = new V(0, 0, -1)
+  function setBeam(focus: number, angle: number, range: number) {
+    lamp.angle = angle
+    lamp.distance = range
+    lamp.penumbra = 0.74 - 0.28 * focus
+    lamp.intensity = 9 + focus * 23
+    const length = range * 0.67
+    const radius = Math.tan(angle * 0.84) * length
+    beam.scale.set(radius, radius, length)
+    beam.material.uniforms.focus!.value = focus
+  }
+  function aim(light: SuitLight) {
+    g.position.copy(light.origin)
+    g.quaternion.setFromUnitVectors(axis, light.direction)
+    setBeam(light.focus, light.angle, light.range)
+  }
+  setBeam(0, 0.61, 8)
+  return { root: g, aim }
+}
+
+export class SceneManager {
+  readonly renderer = new T.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' })
+  readonly scene = new T.Scene()
+  readonly camera = new T.PerspectiveCamera(60, 1, 0.038, 75)
+  readonly corridor: CorridorKit
+  readonly flash = new T.PointLight(0x94efe3, 0, 5)
+  private readonly torch = flashlight()
+  private readonly fill = new T.PointLight(0xb6d6cd, 1.7, 4)
+  private readonly rim = new T.PointLight(0xc47b59, 5, 4)
+  private readonly dust: T.Points
+  private readonly sparks: T.Points
+  private readonly sparksOrigin = new V()
+  private nativeRatio = 1
+  private sampleTime = 0
+  private samples = 0
+  private stable = 0
+  private adjusted = false
+  private lastChange = 0
+  private cameraClear = true
+
+  constructor(host: HTMLElement, level: Level) {
+    const renderer = this.renderer
+    host.append(renderer.domElement)
+    const resize = () => {
+      this.camera.aspect = innerWidth / innerHeight
+      this.camera.updateProjectionMatrix()
+      this.nativeRatio = Math.min(1.65, devicePixelRatio, Math.sqrt(2250000 / (innerWidth * innerHeight)))
+      renderer.setPixelRatio(
+        Math.min(Math.max(devicePixelRatio, 1.4), Math.sqrt(2600000 / (innerWidth * innerHeight)))
+      )
+      this.adjusted = false
+      this.sampleTime = this.stable = 0
+      renderer.setSize(innerWidth, innerHeight)
+      if (this.corridor) renderer.render(this.scene, this.camera)
+    }
+    resize()
+    window.addEventListener('resize', resize)
+    this.scene.background = new T.Color(0x0b1213)
+    this.scene.fog = new T.FogExp2(0x0b1213, 0.055)
+    this.corridor = new CorridorKit(level)
+    const sky = new T.HemisphereLight(0xb2c6c2, 0x736457, 0.108)
+    const key = new T.DirectionalLight(0xa9c2bf, 0.21)
+    key.position.set(-4, 7, -6)
+    const rand = randomSource(99)
+    const points = new T.BufferGeometry()
+    const specks = Array.from({ length: 1050 }, () => [
+      (rand() - 0.5) * level.width,
+      rand() * level.height,
+      -rand() * level.bays * level.bayLength + level.entryZ,
+    ])
+    points.setAttribute('position', new T.Float32BufferAttribute(specks.flat(), 3))
+    this.dust = new T.Points(
+      points,
+      new T.PointsMaterial({
+        map: haze,
+        color: 0xb4c8bf,
+        transparent: true,
+        opacity: 0.53,
+        depthWrite: false,
+        size: 0.029,
+        blending: T.AdditiveBlending,
+      })
+    )
+    this.sparks = new T.Points(
+      new T.BufferGeometry(),
+      new T.PointsMaterial({
+        map: haze,
+        size: 0.082,
+        color: 0xc4835c,
+        transparent: true,
+        depthWrite: false,
+        blending: T.AdditiveBlending,
+      })
+    )
+    this.sparks.frustumCulled = false
+    this.sparks.geometry.setAttribute('position', new T.Float32BufferAttribute(new Float32Array(31 * 3), 3))
+    this.sparksOrigin.set(-level.width * 0.146, level.height - 0.72, level.entryZ - level.bayLength * 2.1)
+    this.scene.add(this.corridor.root, sky, key, this.torch.root, this.fill, this.rim, this.dust, this.sparks)
+  }
+
+  /** Coarse resolution steps, with hysteresis to avoid frequent buffer reallocations. */
+  pace(dt: number) {
+    const area = innerWidth * innerHeight
+    const max = this.nativeRatio
+    const min = Math.min(max, Math.sqrt(256000 / area))
+    if (!this.adjusted) {
+      this.adjusted = true
+      this.setScale(Math.min(max, Math.sqrt(1130000 / area)))
+      this.samples = -8
+    }
+    if (++this.samples <= 0) return
+    this.sampleTime += dt
+    if (this.samples < 32) return
+    const mean = this.sampleTime / this.samples
+    this.samples = this.sampleTime = 0
+    const scale = this.renderer.getPixelRatio()
+    if (mean > 0.0178) {
+      this.stable = 0
+      this.setScale(Math.max(min, scale * T.MathUtils.clamp(Math.sqrt(0.0145 / mean), 0.69, 0.91)))
+      this.lastChange = performance.now()
+    } else if (mean < 0.01695 && ++this.stable >= 12 && performance.now() - this.lastChange > 12000) {
+      this.setScale(Math.min(max, scale * 1.065))
+      this.stable = 0
+    }
+  }
+
+  private setScale(scale: number) {
+    if (Math.abs(this.renderer.getPixelRatio() - scale) < 0.005) return
+    this.renderer.setPixelRatio(scale)
+    this.samples = -4
+  }
+
+  view(
+    position: T.Vector3,
+    yaw: number,
+    pitch: number,
+    aim: number,
+    bob: number,
+    boxes: readonly T.Box3[],
+    title: boolean,
+    time: number,
+    light: SuitLight,
+    pointer: { x: number; y: number }
+  ) {
+    const cam = this.camera
+    if (title) {
+      const ratio = T.MathUtils.clamp(cam.aspect, 0.58, 2.4)
+      cam.position
+        .copy(position)
+        .add(
+          origin.set(
+            -0.325 * ratio + pointer.x * 0.103,
+            1.518 + pointer.y * 0.064,
+            1.91 + 0.025 * Math.sin(time * 0.39)
+          )
+        )
+      cam.rotation.set(
+        -0.085 - 0.017 * pointer.y,
+        0.069 * ratio + pointer.x * 0.019 + 0.006 * Math.sin(time * 0.33),
+        0,
+        'YXZ'
+      )
+      cam.fov = 50 + Math.max(0, 1.38 - ratio) * 17
+      this.fill.position.copy(position).add(origin.set(-0.88, 2.51, 0.64))
+      this.rim.position.copy(position).add(origin.set(0.93, 2.12, -0.62))
+      this.rim.intensity = 15
+      this.fill.intensity = 2.66
+      this.torch.root.position.copy(position).add(origin.set(-0.34, 1.536, -0.31))
+      this.torch.root.rotation.set(-0.12, 0.079, 0, 'YXZ')
+    } else {
+      cam.fov = 63 - 13 * aim
+      cam.rotation.set(pitch, yaw, 0, 'YXZ')
+      lateral.set(1, 0, 0).applyQuaternion(cam.quaternion)
+      cam.getWorldDirection(forward)
+      origin.copy(position)
+      origin.y += 1.702 + 0.063 * (1 - aim) + bob
+      cam.position
+        .copy(origin)
+        .addScaledVector(lateral, 0.86 - 0.056 * aim)
+        .addScaledVector(forward, -2.15 + aim * 0.86)
+      const length = clearance(origin, cam.position, boxes, 0.146)
+      cam.position
+        .sub(origin)
+        .setLength(Math.max(0.02, length - 0.025))
+        .add(origin)
+      this.cameraClear = length > 0.8
+      cam.position.y = T.MathUtils.clamp(cam.position.y, 0.24, 3.71)
+      this.fill.position.copy(position).addScaledVector(forward, -1.18)
+      this.fill.position.y = 2.37
+      this.rim.position.copy(position).addScaledVector(lateral, -1.27)
+      this.rim.position.y = 2.04
+      this.rim.color.setHex(0xc47b59)
+      this.rim.intensity = 0.66
+      this.fill.intensity = 0.43
+      this.torch.aim(light)
+    }
+    cam.updateProjectionMatrix()
+    cam.updateMatrixWorld()
+    return this.cameraClear
+  }
+
+  draw(t: number, dt: number, unlocked: boolean) {
+    if (this.flash.intensity > 0) {
+      this.rim.position.copy(this.flash.position)
+      this.rim.color.copy(this.flash.color)
+      this.rim.intensity = this.flash.intensity
+    }
+    this.corridor.update(t, dt, this.camera.position.z, unlocked)
+    this.dust.position.set(Math.sin(t * 0.19) * 0.42, Math.sin(t * 0.32) * 0.23, Math.cos(t * 0.25) * 0.47)
+    const sparks = this.sparks.geometry.getAttribute('position')
+    this.sparks.position.copy(this.sparksOrigin)
+    for (let i = 0; i < sparks.count; i++) {
+      const f = (t * 0.81 + Math.sin(i * 828) * 0.17 + 4 + (i % 3) * 0.86) % 3.3
+      sparks.setXYZ(
+        i,
+        -f * (0.01 + Math.cos(i * 4.67)),
+        f * (Math.sin(i * 4.1) - f * 4.6),
+        f * Math.cos(i * 8)
+      )
+    }
+    sparks.needsUpdate = true
+    this.renderer.render(this.scene, this.camera)
+  }
+}
