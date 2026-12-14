@@ -129,6 +129,7 @@ export class Engine {
       p.mesh.trackSlot(slot, projection, dt)
       if (p.hp <= 0) this.stop('dead')
       else this.world.resolve(dt, p, actions, s)
+      this.audio.update(dt, g.camera, this.world, p)
     }
     input.endFrame()
     this.overlay.hurt(s.damageFlash * 0.81)
