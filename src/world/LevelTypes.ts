@@ -5,10 +5,17 @@ export interface Crate {
   size: readonly [width: number, height: number, depth: number]
 }
 
+export type PickupKind = 'plasma' | 'med' | 'stasis'
+
+export interface Supply extends Crate {
+  drop: PickupKind
+}
+
 export interface Spawn {
   at: Point
   wakeDistance: number
   speed: number
+  drop: PickupKind
 }
 
 /** Deck coordinates are in metres. Bays run from the entrance towards -Z. */
@@ -23,6 +30,9 @@ export interface Level {
   emergencyBays: readonly number[]
   start: Point
   crates: readonly Crate[]
+  /** Fraction of eligible cargo stacks with a breakable supply case, from 0 to 1. */
+  supplyDensity: number
+  supplyDrops: readonly [PickupKind, ...PickupKind[]]
   enemies: readonly Spawn[]
 }
 

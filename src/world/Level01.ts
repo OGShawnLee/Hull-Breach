@@ -20,9 +20,11 @@ export const level01: Level = {
     { center: [1.57, -32], size: [1.93, 1.32, 1.66] },
     { center: [-2.4, -38.6], size: [1.47, 1.51, 2] },
   ],
+  supplyDensity: 0.5,
+  supplyDrops: ['plasma', 'stasis', 'med'],
   enemies: [
-    { at: [0.32, -13.4], wakeDistance: 7.5, speed: 1.39 },
-    { at: [-2.32, -21.5], wakeDistance: 8.5, speed: 1.65 },
-    { at: [1.14, -37.5], wakeDistance: 9, speed: 2.05 },
+    { at: [0.32, -13.4], wakeDistance: 7.5, speed: 1.39, drop: 'med' },
+    { at: [-2.32, -21.5], wakeDistance: 8.5, speed: 1.65, drop: 'plasma' },
+    { at: [1.14, -37.5], wakeDistance: 9, speed: 2.05, drop: 'stasis' },
   ],
 }

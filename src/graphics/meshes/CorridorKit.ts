@@ -1,6 +1,8 @@
 import * as T from 'three'
 import { indexSurface } from '../../physics/Collision'
 import { exitZ, type Crate, type Level } from '../../world/LevelTypes'
+import { generateSupplies } from '../../world/Supplies'
+import { supplyCase } from './SupplyMesh'
 import {
   amber,
   batch,
@@ -69,6 +71,8 @@ function cargo(parent: T.Group, crate: Crate) {
   batch(g)
   return g
 }
+
+type SupplyMesh = ReturnType<typeof supplyCase>
 
 const spill = canvasMap(128, 256, (c) => {
   for (let y = 0; y < 256; y++) {
@@ -198,6 +202,7 @@ interface Luminaire {
 export class CorridorKit {
   readonly root = new T.Group()
   readonly targets: T.Object3D[] = []
+  readonly supplies: SupplyMesh[]
   private readonly signs: T.Mesh[] = []
   private readonly doors: T.Group[] = []
   private readonly sections: T.Group[] = []
@@ -228,6 +233,24 @@ export class CorridorKit {
         indexSurface(obj)
         this.targets.push(obj)
       }
+    })
+    this.supplies = generateSupplies(level).map((data) => supplyCase(this.root, data))
+    for (const item of this.supplies) this.setSupply(item, true)
+  }
+
+  setSupply(item: SupplyMesh, intact: boolean) {
+    item.root.visible = intact
+    item.root.updateWorldMatrix(true, true)
+    const i = this.targets.indexOf(item.target)
+    if (intact && i < 0) this.targets.push(item.target)
+    if (!intact && i >= 0) this.targets.splice(i, 1)
+  }
+
+  reset() {
+    this.open = 0
+    this.doors.forEach((door, i) => {
+      door.position.x = i ? 0.95 : -0.95
+      door.updateWorldMatrix(true, true)
     })
   }
 

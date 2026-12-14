@@ -1,6 +1,6 @@
-# Hullbreach v0.2+
+# Hullbreach after v0.2
 
-- **Stasis.** Give each `Enemy` a time scale and remaining duration. Advance movement, strike timers, stagger and a local pose clock with scaled `dt` in `Enemy.update`. Count down the effect in real time. Use the existing `Combat` hitbox-to-enemy lookup for targeting and `EventBus` for audio.
-- **Additional weapons.** Implement `Weapon` in `src/game/Weapon.ts` or a sibling module. Supply a grip-relative model, recoil, input handling, reset and a `Shot` with origin, axis, spacing, speed and damage. Inject the implementation into `Player`. For a different firing pattern, replace the cutter's three offsets in `Combat.emit` with a list supplied by the weapon.
+- **Suit upgrades.** Mount optional armor at the two shoulder pivots in `PlayerMesh.mounts`. Keep the chest projector, Stasis gauge and health spine independent of the armor batch. Preserve the attachment transforms when swapping models.
+- **Additional weapons.** Implement `Weapon` in `src/game/Weapon.ts` or a sibling module. Supply a grip-relative model, recoil, input handling, `addAmmo`, reset and a `Shot` with origin, axis, spacing, speed and damage. Inject the implementation into `Player`. For a different firing pattern, replace the cutter's three offsets in `Combat.emit` with a list supplied by the weapon.
 - **GLB mesh swaps.** Add an async model factory at startup using Three.js's `GLTFLoader`. Replace the visual children of the current procedural groups. Preserve local joint pivots, the player grip, health cells, ammo display, muzzle and the enemy's six `userData.part` hitbox tags. Keep detachable limbs as independent nodes so `scene.attach` and reset still work.
 - **Deck variants.** Define another `Level` using `LevelTypes.ts` and pass it to `Engine` from `main.ts`. `CorridorKit` and `levelBounds` consume the same dimensions and crate data. Add a room lifecycle for resource disposal and transitions when connecting multiple decks.

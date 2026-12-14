@@ -66,7 +66,7 @@ function helmet(parent: T.Group) {
     band(face, 0x64483a, s * 0.0305, 0, 0.295, 0.039, 0.17)
     // A single locking rail runs from the crown down each temple.
     const latch = group(h, s * 0.15, 0, -0.048)
-    latch.rotation.y = s * PI / 2
+    latch.rotation.y = (s * PI) / 2
     plate(latch, rubber, 0, 0, 0, 0.073, 0.227, 0.021)
     plate(latch, bronze, 0, 0.009, 0.012, 0.042, 0.174, 0.012)
     box(latch, steel, 0, 0.038, 0.019, 0.051, 0.023, 0.009)
@@ -79,8 +79,7 @@ function helmet(parent: T.Group) {
   band(face, 0x795341, 0.097, 0, 0.297, 0.05, 0.175)
   band(face, iron, -0.104, 0, 0.267, 0.063, 0.157)
   plate(h, rubber, 0, -0.006, 0.153, 0.159, 0.112, 0.016)
-  for (const y of [-0.034, -0.005, 0.024])
-    box(h, iron, 0, y, 0.161, 0.131, 0.014, 0.014).rotation.x = -0.26
+  for (const y of [-0.034, -0.005, 0.024]) box(h, iron, 0, y, 0.161, 0.131, 0.014, 0.014).rotation.x = -0.26
   batch(h)
   return h
 }
@@ -194,6 +193,7 @@ function leg(parent: T.Group, s: number) {
 
 export interface Motion {
   time: number
+  stomp: number
   stride: number
   speed: number
   forward: number
@@ -229,6 +229,7 @@ export class PlayerMesh {
   private readonly shoulderTurn = new T.Quaternion()
   private readonly wristTurn = new T.Quaternion()
   private readonly cells: T.Mesh[] = []
+  private readonly arcs: T.BufferGeometry[] = []
   private readonly aura: T.Sprite
   private readonly lit = new T.MeshBasicMaterial({ color: cyan })
   private readonly dim = light(0x13201f)
@@ -277,6 +278,24 @@ export class PlayerMesh {
     for (let j = 0; j < 8; j++)
       this.cells.push(box(spine, this.lit, 0, (j - 3.5) * 0.054, 0.047, 0.052, 0.044, 0.014))
     this.aura = glow(spine, cyan, 0, 0, 0.065, 0.222, 0.95, 0.58)
+
+    // Each arc represents one charge. Keep the draw ranges out of the rigid suit batch.
+    const dial = group(this.body, 0.079, 1.389, 0.209)
+    dial.rotation.set(0.09, 0.34, 0)
+    part(dial, new T.RingGeometry(0.044, 0.108, 36, 1, -PI / 2, PI), rubber, 0, 0, 0)
+    for (let i = 0; i < 2; i++) {
+      const arc = new T.RingGeometry(0.059, 0.092, 32, 1, ((i - 1) * PI) / 2 + 0.065, PI / 2 - 0.13)
+      part(dial, arc.clone(), light(0x254045), 0, 0, 0.003)
+      part(dial, arc, light(0x72eaff), 0, 0, 0.005)
+      this.arcs.push(arc)
+    }
+  }
+
+  stasis(energy: number) {
+    this.arcs.forEach((arc, i) => {
+      const fraction = T.MathUtils.clamp(energy - i, 0, 1)
+      arc.setDrawRange(0, Math.floor(fraction * 32) * 6)
+    })
   }
 
   health(hp: number) {
@@ -341,11 +360,20 @@ export class PlayerMesh {
     const roll = lateral * m.forward
     const landing = (1 - cos(2 * stride)) * speed * 0.012
     const working = sin(PI * reload)
+    const liftBoot =
+      T.MathUtils.smoothstep(m.stomp, 0, 0.32) * (1 - T.MathUtils.smoothstep(m.stomp, 0.32, 0.5))
+    const slam = T.MathUtils.smoothstep(m.stomp, 0.32, 0.5) * (1 - T.MathUtils.smoothstep(m.stomp, 0.5, 1))
     const reach = T.MathUtils.smoothstep(reload, 0.03, 0.33) * (1 - T.MathUtils.smoothstep(reload, 0.72, 1))
-    const lift = 0.005 * breath - landing - 0.058 * hurt - 0.031 * sprint
+    const lift = 0.005 * breath - landing - 0.058 * hurt - 0.031 * sprint - 0.097 * slam
     this.waist.position.set(lateral * 0.023, 0.94 + lift, 0)
     this.waist.rotation.set(
-      -0.047 - 0.126 * sprint + 0.078 * recoil + 0.16 * hurt - 0.055 * working,
+      -0.047 -
+        0.126 * sprint +
+        0.078 * recoil +
+        0.16 * hurt -
+        0.055 * working +
+        0.09 * liftBoot -
+        0.29 * slam,
       0.03 + 0.048 * roll + 0.14 * m.turn - 0.095 * aim,
       0.023 * lateral - 0.05 * m.strafe - 0.095 * hurt
     )
@@ -385,10 +413,11 @@ export class PlayerMesh {
       const phase = stride + (s === 1 ? 0 : PI)
       const travel = cos(phase) * speed
       const swing = Math.max(0, -sin(phase)) * speed
-      const knee = 0.138 + (0.64 + 0.28 * sprint) * swing + 0.1 * speed
+      const knee =
+        0.138 + (0.64 + 0.28 * sprint) * swing + 0.1 * speed + (s === 1 ? 1.25 * liftBoot : 0.56 * slam)
       thigh.position.y = 0.905 + Math.min(0, lift) * 0.59 - 0.038 * travel * travel
       thigh.rotation.set(
-        0.51 * travel * m.forward + knee * 0.5,
+        0.51 * travel * m.forward + knee * 0.5 + (s === 1 ? 0.69 * liftBoot + 0.39 * slam : 0),
         -s * 0.05,
         0.39 * travel * m.strafe + 0.033 * s
       )

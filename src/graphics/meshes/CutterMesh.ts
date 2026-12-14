@@ -54,19 +54,22 @@ export class CutterMesh {
     batch(this.barrel)
   }
 
-  ammo(value: number, reloading: boolean) {
+  ammo(value: number, reserve: number, reloading: boolean) {
     const text = reloading ? '– –' : String(value).padStart(2, '0')
-    if (text === this.last) return
-    this.last = text
+    const display = text + '/' + reserve
+    if (display === this.last) return
+    this.last = display
     const c = this.display.image.getContext('2d')!
     c.fillStyle = '#061313'
     c.fillRect(0, 0, 192, 96)
     c.fillStyle = value < 3 ? '#e0805e' : '#a3e9da'
-    c.font = 'bold 94px Consolas, monospace'
+    c.font = 'bold 85px Consolas, monospace'
     c.textAlign = 'center'
-    c.fillText(text, 96, 79)
-    c.fillRect(7, 13, 6, 69)
-    c.fillRect(179, 13, 6, 69)
+    c.fillText(text, 56, 76, 99)
+    c.fillStyle = reserve ? '#83c4bd' : '#dc8655'
+    c.fillRect(112, 15, 4, 66)
+    c.font = 'bold 53px Consolas, monospace'
+    c.fillText(String(reserve).padStart(2, '0'), 154, 70, 69)
     this.display.needsUpdate = true
   }
 }

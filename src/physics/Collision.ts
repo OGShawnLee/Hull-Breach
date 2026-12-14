@@ -1,5 +1,5 @@
 import { Box3, Mesh, Ray, Matrix4, Vector3 } from 'three'
-import { exitZ, type Level } from '../world/LevelTypes'
+import { exitZ, type Crate, type Level } from '../world/LevelTypes'
 
 const ray = new Ray()
 const contact = new Vector3()
@@ -67,6 +67,17 @@ export function clearance(from: Vector3, to: Vector3, boxes: readonly Box3[], pa
   return length
 }
 
+export function crateBounds({ center: [x, z], size: [w, h, d] }: Crate) {
+  return new Box3(new Vector3(x - w / 2, 0, z - d / 2), new Vector3(x + w / 2, h, z + d / 2))
+}
+
+/** Mutable cargo is registered by identity, after the four perimeter boxes. */
+export function setObstacle(boxes: Box3[], box: Box3, solid: boolean) {
+  const index = boxes.indexOf(box, 4)
+  if (solid && index === -1) boxes.push(box)
+  if (!solid && index !== -1) boxes.splice(index, 1)
+}
+
 export function levelBounds(level: Level) {
   const { width, height, entryZ } = level
   const end = exitZ(level)
@@ -77,11 +88,6 @@ export function levelBounds(level: Level) {
     new Box3(new Vector3(-width, 0, entryZ - 0.35), new Vector3(width, height, entryZ + 1)),
     new Box3(new Vector3(-width, 0, end - 1), new Vector3(width, height, end + 0.35)),
   ]
-  for (const {
-    center: [x, z],
-    size: [w, h, d],
-  } of level.crates) {
-    bounds.push(new Box3(new Vector3(x - w / 2, 0, z - d / 2), new Vector3(x + w / 2, h, z + d / 2)))
-  }
+  for (const crate of level.crates) bounds.push(crateBounds(crate))
   return bounds
 }

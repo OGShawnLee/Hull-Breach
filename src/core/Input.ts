@@ -69,6 +69,16 @@ export class Input {
     return keys.some((key) => this.edge.has(key))
   }
 
+  get castStasis() {
+    return this.pressed('KeyC', 'Mouse1')
+  }
+  get stomp() {
+    return this.pressed('KeyF')
+  }
+  get collect() {
+    return this.pressed('KeyE')
+  }
+
   endFrame() {
     this.dx = this.dy = 0
     this.edge.clear()

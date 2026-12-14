@@ -2,7 +2,8 @@ import { SceneManager } from '../graphics/SceneManager'
 import { Combat } from '../game/Combat'
 import { Enemy } from '../game/Enemy'
 import { GameState, type Phase } from '../game/GameState'
-import { Player } from '../game/Player'
+import { Player, type Actions } from '../game/Player'
+import { Pickups } from '../game/Pickups'
 import { levelBounds } from '../physics/Collision'
 import { Overlay } from '../ui/Overlay'
 import { exitZ, type Level } from '../world/LevelTypes'
@@ -20,18 +21,20 @@ export class Engine {
   private readonly player: Player
   private readonly enemies: Enemy[]
   private readonly combat: Combat
+  private readonly pickups: Pickups
   private readonly boxes
   private previous = 0
   private clock = 0
   private unlockedAt = 0
 
   constructor(host: HTMLElement, private readonly level: Level) {
-    const g = (this.graphics = new SceneManager(host, level))
+    const g = (this.graphics = new SceneManager(host, level, this.bus))
     this.boxes = levelBounds(level)
     this.player = new Player(level.start, this.bus)
     this.enemies = level.enemies.map((spawn) => new Enemy(spawn, this.bus))
     g.scene.add(this.player.mesh.root, this.player.weapon.root, ...this.enemies.map((e) => e.mesh.root))
-    this.combat = new Combat(g.scene, g.camera, g.corridor.targets, this.enemies, g.flash, this.bus)
+    this.pickups = new Pickups(g.scene, g.corridor, this.boxes, this.enemies, this.bus)
+    this.combat = new Combat(g.scene, g.camera, g.corridor.targets, this.enemies, this.pickups, this.bus)
     this.input = new Input(g.renderer.domElement, () => this.stop('paused'))
     this.overlay = new Overlay(
       host,
@@ -50,7 +53,11 @@ export class Engine {
     if (this.state.phase === 'playing') return
     if (this.state.phase !== 'paused') {
       this.state.reset()
+      this.unlockedAt = 0
+      this.audio.reset()
+      this.graphics.reset()
       this.combat.reset()
+      this.pickups.reset()
       this.player.reset()
       this.player.weapon.root.visible = true
       this.enemies.forEach((e) => {
@@ -81,32 +88,35 @@ export class Engine {
     if (!active) this.overlay.update(dt)
     if (!title && !active) return
     this.clock += dt
-    let fire = false
+    let actions: Actions | undefined
     if (title) p.mesh.idle(this.clock)
     else {
       g.pace(dt)
       s.elapsed += dt
       s.damageFlash = Math.max(0, s.damageFlash - dt * 2.7)
-      fire = p.update(dt, s.elapsed, input, this.boxes, this.enemies)
-      for (const e of this.enemies) e.update(dt, s.elapsed, p, this.boxes, this.enemies)
+      actions = p.update(dt, s.elapsed, input, this.boxes, this.enemies)
+      if (actions.fire) g.muzzleFlash(p.weapon.trajectory().origin)
+      for (const e of this.enemies) e.update(dt, p, this.boxes, this.enemies)
     }
     p.mesh.root.visible = g.view(
       p.position,
       p.yaw,
-      p.pitch + 0.013 * p.weapon.recoil,
+      p.pitch,
       p.aim,
       p.bob,
       this.boxes,
       title,
       this.clock,
+      dt,
       p.light,
       this.overlay.pointer
     )
-    if (active) {
+    if (actions) {
       for (const enemy of this.enemies) {
         enemy.mesh.root.visible = Math.abs(enemy.position.z - g.camera.position.z) < 32
       }
-      this.combat.update(dt, p, fire)
+      this.pickups.update(dt, p, actions)
+      this.combat.update(dt, p, actions)
       if (!s.unlocked && this.enemies.every((e) => e.dead)) {
         s.unlocked = true
         this.unlockedAt = s.elapsed

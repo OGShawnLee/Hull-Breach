@@ -4,6 +4,7 @@ import { haze, randomSource } from './Materials'
 import type { Level } from '../world/LevelTypes'
 import type { SuitLight } from '../game/Player'
 import { clearance } from '../physics/Collision'
+import type { EventBus } from '../core/EventBus'
 
 const V = T.Vector3
 const origin = new V()
@@ -73,7 +74,10 @@ export class SceneManager {
   readonly scene = new T.Scene()
   readonly camera = new T.PerspectiveCamera(60, 1, 0.038, 75)
   readonly corridor: CorridorKit
-  readonly flash = new T.PointLight(0x94efe3, 0, 5)
+  private readonly flash = new T.PointLight(0x94efe3, 0, 5)
+  private readonly reduced = matchMedia('(prefers-reduced-motion: reduce)')
+  private kick = 0
+  private shake = 0
   private readonly torch = flashlight()
   private readonly fill = new T.PointLight(0xb6d6cd, 1.7, 4)
   private readonly rim = new T.PointLight(0xc47b59, 5, 4)
@@ -88,7 +92,9 @@ export class SceneManager {
   private lastChange = 0
   private cameraClear = true
 
-  constructor(host: HTMLElement, level: Level) {
+  constructor(host: HTMLElement, level: Level, bus: EventBus) {
+    bus.on('sever', () => (this.shake = Math.max(this.shake, 0.56)))
+    bus.on('hurt', () => (this.shake = 1))
     const renderer = this.renderer
     host.append(renderer.domElement)
     const resize = () => {
@@ -145,7 +151,28 @@ export class SceneManager {
     this.sparks.frustumCulled = false
     this.sparks.geometry.setAttribute('position', new T.Float32BufferAttribute(new Float32Array(31 * 3), 3))
     this.sparksOrigin.set(-level.width * 0.146, level.height - 0.72, level.entryZ - level.bayLength * 2.1)
-    this.scene.add(this.corridor.root, sky, key, this.torch.root, this.fill, this.rim, this.dust, this.sparks)
+    this.scene.add(
+      this.corridor.root,
+      sky,
+      key,
+      this.torch.root,
+      this.fill,
+      this.rim,
+      this.flash,
+      this.dust,
+      this.sparks
+    )
+  }
+
+  muzzleFlash(position: T.Vector3) {
+    this.flash.position.copy(position)
+    this.flash.intensity = 9
+    this.kick = 1
+  }
+
+  reset() {
+    this.kick = this.shake = this.flash.intensity = 0
+    this.corridor.reset()
   }
 
   /** Coarse resolution steps, with hysteresis to avoid frequent buffer reallocations. */
@@ -189,6 +216,7 @@ export class SceneManager {
     boxes: readonly T.Box3[],
     title: boolean,
     time: number,
+    dt: number,
     light: SuitLight,
     pointer: { x: number; y: number }
   ) {
@@ -219,7 +247,17 @@ export class SceneManager {
       this.torch.root.rotation.set(-0.12, 0.079, 0, 'YXZ')
     } else {
       cam.fov = 63 - 13 * aim
-      cam.rotation.set(pitch, yaw, 0, 'YXZ')
+      // A short rise keeps the first shot on target. Offsets never accumulate into player look.
+      const kick = this.reduced.matches ? 0 : 0.048 * this.kick * (1 - this.kick)
+      const shake = this.reduced.matches ? 0 : 0.011 * this.shake
+      this.kick = Math.max(0, this.kick - dt * 7)
+      this.shake = Math.max(0, this.shake - dt * 5.8)
+      cam.rotation.set(
+        pitch + kick + shake * Math.sin(time * 105),
+        yaw + shake * Math.cos(time * 132),
+        0,
+        'YXZ'
+      )
       lateral.set(1, 0, 0).applyQuaternion(cam.quaternion)
       cam.getWorldDirection(forward)
       origin.copy(position)
@@ -250,11 +288,6 @@ export class SceneManager {
   }
 
   draw(t: number, dt: number, unlocked: boolean) {
-    if (this.flash.intensity > 0) {
-      this.rim.position.copy(this.flash.position)
-      this.rim.color.copy(this.flash.color)
-      this.rim.intensity = this.flash.intensity
-    }
     this.corridor.update(t, dt, this.camera.position.z, unlocked)
     this.dust.position.set(Math.sin(t * 0.19) * 0.42, Math.sin(t * 0.32) * 0.23, Math.cos(t * 0.25) * 0.47)
     const sparks = this.sparks.geometry.getAttribute('position')
@@ -270,5 +303,6 @@ export class SceneManager {
     }
     sparks.needsUpdate = true
     this.renderer.render(this.scene, this.camera)
+    this.flash.intensity = Math.max(0, this.flash.intensity - dt * 180)
   }
 }

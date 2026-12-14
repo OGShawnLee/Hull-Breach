@@ -18,6 +18,7 @@ export interface Weapon {
   update(dt: number, input: Input): boolean
   pose(grip: T.Object3D, yaw: number, pitch: number, aim: number): void
   trajectory(): Shot
+  addAmmo(rounds: number): void
   reset(): void
 }
 
@@ -26,6 +27,7 @@ export class PlasmaCutter implements Weapon {
   readonly root = this.mesh.root
   private readonly capacity = 10
   private rounds = this.capacity
+  private reserve = 12
   private cooldown = 0
   private loading = 0
   private vertical = false
@@ -38,18 +40,24 @@ export class PlasmaCutter implements Weapon {
 
   constructor(private readonly bus: EventBus) {}
 
+  addAmmo(rounds: number) {
+    this.reserve += rounds
+    this.mesh.ammo(this.rounds, this.reserve, this.loading > 0)
+  }
+
   reset() {
     this.rounds = this.capacity
+    this.reserve = 12
     this.loading = this.cooldown = this.turn = this.recoil = 0
     this.vertical = false
     this.mesh.barrel.rotation.z = 0
-    this.mesh.ammo(this.rounds, false)
+    this.mesh.ammo(this.rounds, this.reserve, false)
   }
 
   update(dt: number, input: Input) {
     this.cooldown -= dt
     this.recoil = Math.max(0, this.recoil - 5.2 * dt)
-    if (input.pressed('KeyQ', 'Space', 'Mouse1')) {
+    if (input.pressed('KeyQ', 'Space')) {
       this.vertical = !this.vertical
       this.bus.emit('click')
     }
@@ -58,10 +66,13 @@ export class PlasmaCutter implements Weapon {
     if (this.loading > 0) {
       this.loading = Math.max(0, this.loading - dt)
       if (this.loading === 0) {
-        this.rounds = this.capacity
+        const transfer = Math.min(this.capacity - this.rounds, this.reserve)
+        this.rounds += transfer
+        this.reserve -= transfer
         this.bus.emit('click')
       }
     } else if (
+      this.reserve > 0 &&
       this.rounds < this.capacity &&
       (input.pressed('KeyR') || (this.rounds === 0 && this.cooldown <= 0 && input.down('Mouse0')))
     ) {
@@ -79,7 +90,7 @@ export class PlasmaCutter implements Weapon {
       this.cooldown = 0.28
       this.bus.emit('shot')
     }
-    this.mesh.ammo(this.rounds, this.loading > 0)
+    this.mesh.ammo(this.rounds, this.reserve, this.loading > 0)
     return fire
   }
 

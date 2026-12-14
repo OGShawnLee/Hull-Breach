@@ -3,9 +3,17 @@ import { PlayerMesh } from '../graphics/meshes/PlayerMesh'
 import { clearance, slide } from '../physics/Collision'
 import type { Input } from '../core/Input'
 import type { EventBus } from '../core/EventBus'
-import type { Point } from '../world/LevelTypes'
+import type { PickupKind, Point } from '../world/LevelTypes'
 import { PlasmaCutter, type Weapon } from './Weapon'
 import type { Enemy } from './Enemy'
+import { Stasis } from './Stasis'
+
+export interface Actions {
+  fire: boolean
+  stasis: boolean
+  stomp: boolean
+  collect: boolean
+}
 
 /** Shared by the renderer and perception. Distances are metres, angles are half-cones. */
 export class SuitLight {
@@ -51,6 +59,7 @@ export class SuitLight {
 export class Player {
   readonly mesh = new PlayerMesh()
   readonly light = new SuitLight()
+  readonly stasis = new Stasis()
   readonly position = this.mesh.root.position
   readonly weapon: Weapon
   hp = 100
@@ -65,6 +74,7 @@ export class Player {
   private turn = 0
   private sprint = 0
   private immunity = 0
+  private stompTime = 0
   private readonly move = new T.Vector3()
 
   constructor(private readonly start: Point, private readonly bus: EventBus) {
@@ -80,6 +90,24 @@ export class Player {
     this.mesh.root.rotation.y = this.yaw = this.aim = this.bob = this.stride = this.speed = this.immunity = 0
     this.forward = this.strafe = this.sprint = this.turn = 0
     this.weapon.reset()
+    this.stompTime = 0
+    this.stasis.reset()
+    this.mesh.stasis(this.stasis.energy)
+  }
+
+  collect(kind: PickupKind) {
+    if (kind === 'plasma') this.weapon.addAmmo(6)
+    if (kind === 'med') {
+      if (this.hp <= 0 || this.hp >= 100) return false
+      this.hp = Math.min(100, this.hp + 35)
+      this.mesh.health(this.hp)
+    }
+    if (kind === 'stasis') {
+      if (!this.stasis.refill()) return false
+      this.mesh.stasis(this.stasis.energy)
+    }
+    this.bus.emit('collect')
+    return true
   }
 
   damage(amount: number) {
@@ -90,9 +118,18 @@ export class Player {
     this.bus.emit('hurt')
   }
 
-  update(dt: number, t: number, input: Input, boxes: readonly T.Box3[], enemies: Enemy[]) {
+  update(dt: number, t: number, input: Input, boxes: readonly T.Box3[], enemies: Enemy[]): Actions {
     this.immunity -= dt
     const aiming = input.down('Mouse2')
+    const cast = this.stasis.update(dt, aiming && input.castStasis)
+    this.mesh.stasis(this.stasis.energy)
+    if (input.stomp && this.stompTime <= 0) this.stompTime = 0.76
+    // Strike once as the boot lands, even if a long frame skips over contact.
+    const previous = this.stompTime
+    this.stompTime = Math.max(0, previous - dt)
+    const stomp = previous > 0.46 && this.stompTime <= 0.46
+    if (stomp) this.bus.emit('stomp')
+    const phase = Math.min(1, (0.76 - this.stompTime) / 0.6)
     this.aim = T.MathUtils.damp(this.aim, aiming ? 1 : 0, 14, dt)
     const sensitivity = 0.00225 - this.aim * 0.00095
     this.yaw -= input.dx * sensitivity
@@ -102,7 +139,7 @@ export class Player {
     const x = Number(input.down('KeyD')) - Number(input.down('KeyA'))
     const z = Number(input.down('KeyS')) - Number(input.down('KeyW'))
     const d = this.move.set(x, 0, z).applyQuaternion(this.mesh.root.quaternion)
-    d.setLength(dt * (sprint ? 5.15 : aiming ? 1.65 : 2.92))
+    d.setLength(dt * (sprint ? 5.15 : aiming ? 1.65 : 2.92) * T.MathUtils.smoothstep(phase, 0.55, 1))
     for (const enemy of enemies) {
       if (enemy.dead) continue
       const separation = this.position.distanceTo(enemy.position)
@@ -134,6 +171,7 @@ export class Player {
     this.sprint = T.MathUtils.damp(this.sprint, sprint && dist > 0 ? 1 : 0, 10, dt)
     this.mesh.pose({
       time: t,
+      stomp: phase,
       stride: this.stride,
       speed: this.speed,
       aim: this.aim,
@@ -147,6 +185,6 @@ export class Player {
       hurt: Math.max(0, (this.immunity - 0.5) / 0.32) ** 2,
     })
     this.weapon.pose(this.mesh.grip, this.yaw, this.pitch, this.aim)
-    return shot
+    return { fire: shot, stasis: cast, stomp, collect: input.collect }
   }
 }

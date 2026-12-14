@@ -3,8 +3,10 @@ import type { EventBus } from '../core/EventBus'
 import { box, cyan, glow, group, light, rock } from '../graphics/Materials'
 import type { Part } from '../graphics/meshes/EnemyMesh'
 import type { Enemy } from './Enemy'
+import type { Pickups } from './Pickups'
 import type { Shot } from './Weapon'
-import type { Player } from './Player'
+import type { Actions, Player } from './Player'
+import { StasisBolt } from './Stasis'
 
 interface Debris {
   obj: T.Object3D
@@ -16,7 +18,6 @@ interface Debris {
 
 interface Pellet {
   from: T.Vector3
-  distance: number
   finished: boolean
 }
 
@@ -83,6 +84,7 @@ export class Combat {
   private readonly sight: ReturnType<typeof laser>[]
   private readonly debris: Debris[] = []
   private readonly bolts: Bolt[] = []
+  private readonly pulses: StasisBolt[] = []
   private readonly pool: T.Group[] = []
   private readonly particles: T.Mesh[] = []
   private readonly live: T.Object3D[] = []
@@ -93,7 +95,7 @@ export class Combat {
     private readonly camera: T.Camera,
     private readonly surfaces: T.Object3D[],
     enemies: Enemy[],
-    private readonly flash: T.PointLight,
+    private readonly pickups: Pickups,
     private readonly bus: EventBus
   ) {
     this.sight = [laser(scene), laser(scene), laser(scene)]
@@ -107,7 +109,7 @@ export class Combat {
     this.bolts.length = 0
     for (const d of this.debris) if (!d.limb) this.recycleSpark(d.obj)
     this.debris.length = 0
-    this.flash.intensity = 0
+    for (const pulse of this.pulses) pulse.reset()
   }
 
   private recycle(bolt: Bolt) {
@@ -127,12 +129,12 @@ export class Combat {
     return this.ray.intersectObjects(objects, false, this.intersections)[0]
   }
 
-  private trace(from: T.Vector3, dir: T.Vector3) {
-    const hit = this.cast(from, dir, this.live)
-    return this.cast(from, dir, this.surfaces, hit?.distance) ?? hit
+  private trace(from: T.Vector3, dir: T.Vector3, far = rayLimit) {
+    const hit = this.cast(from, dir, this.live, far)
+    return this.cast(from, dir, this.surfaces, hit?.distance ?? far) ?? hit
   }
 
-  private emit(shot: Shot, fire: boolean, show: boolean) {
+  private emit(shot: Shot, { fire, stasis }: Actions, show: boolean) {
     this.ray.setFromCamera(screenCenter, this.camera)
     const dir = this.ray.ray.direction
     const origin = this.ray.ray.origin
@@ -144,12 +146,21 @@ export class Combat {
       shot.origin.copy(origin)
       direction.copy(dir)
     }
+    if (stasis) {
+      let pulse = this.pulses.find((p) => !p.remaining)
+      if (!pulse) {
+        pulse = new StasisBolt(this.scene)
+        this.pulses.push(pulse)
+      }
+      pulse.launch(shot.origin, direction)
+      this.bus.emit('stasisCast')
+    }
     const rays: Pellet[] = []
     for (const [i, laser] of this.sight.entries()) {
       const from = shot.origin.clone().addScaledVector(shot.axis, (i - 1) * shot.spacing)
-      const hit = this.trace(from, direction)
-      const distance = hit?.distance ?? rayLimit
       if (show) {
+        const hit = this.trace(from, direction)
+        const distance = hit?.distance ?? rayLimit
         const pos = laser.line.geometry.getAttribute('position')
         laser.point.position.copy(from).addScaledVector(direction, Math.max(0, distance - 0.035))
         laser.point.scale.setScalar(0.014 + 0.0026 * distance)
@@ -158,11 +169,7 @@ export class Combat {
         pos.setXYZ(1, ...laser.point.position.toArray())
         pos.needsUpdate = true
       }
-      if (fire) {
-        // Static geometry can be resolved once. Sweep against moving bodies every step.
-        const wall = hit && !this.targets.has(hit.object) ? hit : this.cast(from, direction, this.surfaces)
-        rays.push({ from, distance: wall?.distance ?? rayLimit, finished: false })
-      }
+      if (fire) rays.push({ from, finished: false })
     }
     if (!fire) return
     const mesh = this.pool.pop() ?? projectile(this.scene)
@@ -177,8 +184,19 @@ export class Combat {
       )
     )
     this.bolts.push({ shot, direction: direction.clone(), travelled: 0, mesh, rays, age: 0 })
-    this.flash.position.copy(shot.origin)
-    this.flash.intensity = 8
+  }
+
+  private advanceStasis(pulse: StasisBolt, dt: number) {
+    const distance = Math.min(pulse.remaining, dt * pulse.speed)
+    const hit = this.trace(pulse.root.position, pulse.direction, distance)
+    if (hit) {
+      this.targets.get(hit.object)?.freeze()
+      pulse.reset()
+      return
+    }
+    pulse.root.position.addScaledVector(pulse.direction, distance)
+    pulse.remaining -= distance
+    if (!pulse.remaining) pulse.reset()
   }
 
   private burst(point: T.Vector3, blood: boolean, count: number) {
@@ -219,22 +237,22 @@ export class Combat {
   }
 
   private advance(bolt: Bolt, dt: number) {
-    const next = bolt.travelled + dt * bolt.shot.speed
+    const next = Math.min(rayLimit, bolt.travelled + dt * bolt.shot.speed)
     let farthest = 0
     for (const ray of bolt.rays) {
       if (ray.finished) continue
       const from = this.scratch.copy(ray.from).addScaledVector(bolt.direction, bolt.travelled)
-      const limit = Math.min(next, ray.distance)
-      const hit = this.cast(from, bolt.direction, this.live, limit - bolt.travelled)
+      // A supply case may shatter while the bolt is in flight. Sweep current surfaces too.
+      const hit = this.trace(from, bolt.direction, next - bolt.travelled)
       if (hit) {
-        this.hit(hit, bolt.shot)
-        ray.finished = true
-      } else if (next >= ray.distance) {
-        this.burst(from.addScaledVector(bolt.direction, limit - bolt.travelled), false, 5)
-        this.bus.emit('impact')
-        ray.finished = true
+        if (this.targets.has(hit.object)) this.hit(hit, bolt.shot)
+        else if (!this.pickups.breakCase(hit.object)) {
+          this.burst(hit.point, false, 5)
+          this.bus.emit('impact')
+        }
       }
-      farthest = Math.max(farthest, hit ? bolt.travelled + hit.distance : limit)
+      ray.finished = !!hit || next >= rayLimit
+      farthest = Math.max(farthest, hit ? bolt.travelled + hit.distance : next)
     }
     if (farthest > 0) bolt.mesh.position.copy(bolt.shot.origin).addScaledVector(bolt.direction, farthest)
     bolt.travelled = next
@@ -242,15 +260,15 @@ export class Combat {
     return bolt.age > 0.046 && bolt.rays.every((ray) => ray.finished)
   }
 
-  update(dt: number, player: Player, fire: boolean) {
-    this.flash.intensity = Math.max(0, this.flash.intensity - 105 * dt)
+  update(dt: number, player: Player, actions: Actions) {
     this.live.length = 0
     for (const [obj, enemy] of this.targets) {
       if (!enemy.dead && !enemy.severed.has(obj.userData.part)) this.live.push(obj)
     }
     const show = player.aim > 0.42
     this.sight.forEach((s) => (s.root.visible = show))
-    if (show || fire) this.emit(player.weapon.trajectory(), fire, show)
+    if (show || actions.fire || actions.stasis) this.emit(player.weapon.trajectory(), actions, show)
+    for (const pulse of this.pulses) if (pulse.remaining) this.advanceStasis(pulse, dt)
     for (let i = this.bolts.length - 1; i >= 0; i--) {
       const b = this.bolts[i]!
       if (this.advance(b, dt)) {

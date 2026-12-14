@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import type { PickupKind } from '../world/LevelTypes'
 
 export const iron = 0x515554,
   rubber = 0x191d1c,
@@ -8,6 +9,7 @@ export const iron = 0x515554,
 export const cyan = 0x80e4d3,
   amber = 0xb96947
 export const up = new T.Vector3(0, 1, 0)
+export const supplyColors: Record<PickupKind, number> = { plasma: 0xffb25a, med: 0x97ffb6, stasis: 0x66eaff }
 export const shipMark = 'M0 32 17 2h8L8 32zM13 32l14-25 4 7-10 18zM26 32l7-13 7 13z'
 const cube = new T.BoxGeometry()
 const sphere = new T.IcosahedronGeometry(1, 0)

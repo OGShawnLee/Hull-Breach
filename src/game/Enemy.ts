@@ -4,6 +4,7 @@ import { EnemyMesh, type Part } from '../graphics/meshes/EnemyMesh'
 import { clearance, slide } from '../physics/Collision'
 import type { Spawn } from '../world/LevelTypes'
 import type { Player } from './Player'
+import { stasisDuration, stasisScale } from './Stasis'
 
 const damageTable = () => ({ head: 2, torso: 9, leftArm: 2, rightArm: 2, leftLeg: 2, rightLeg: 2 })
 
@@ -13,6 +14,9 @@ export class Enemy {
   readonly severed = new Set<Part>()
   dead = false
   active = false
+  stasisRemaining = 0
+  private poseTime = 0
+  private looted = false
   private hp = damageTable()
   private stride = 0
   private exposure = 0
@@ -38,6 +42,8 @@ export class Enemy {
     this.side = 1
     this.alert = this.pace = this.exposure = 0
     this.active = this.dead = false
+    this.looted = false
+    this.poseTime = this.stasisRemaining = 0
     this.severed.clear()
     this.stride = this.crawl = this.strike = this.stagger = this.cooldown = this.collapse = 0
     this.mesh.pose(0, 0, 0, 0, 0, 0, 0)
@@ -47,6 +53,28 @@ export class Enemy {
     if (this.active) return
     this.active = true
     this.bus.emit('screech')
+  }
+
+  freeze() {
+    if (this.dead) return
+    this.wake()
+    this.stasisRemaining = stasisDuration
+    this.mesh.stasis(this.stasisRemaining)
+    this.bus.emit('stasisHit')
+  }
+
+  private die() {
+    this.dead = true
+    this.stasisRemaining = 0
+    this.mesh.stasis(0)
+    this.bus.emit('screech')
+  }
+
+  stomp() {
+    if (this.looted || (!this.dead && this.crawl < 0.65)) return
+    if (!this.dead) this.die()
+    this.looted = true
+    return this.spawn.drop
   }
 
   hit(part: Part, damage: number) {
@@ -61,12 +89,19 @@ export class Enemy {
       this.strike = 0
       this.bus.emit('sever')
     }
-    this.dead = this.severed.size >= 2 || this.hp.torso <= 0
-    if (this.dead) this.bus.emit('screech')
+    if (this.severed.size >= 2 || this.hp.torso <= 0) this.die()
     return part !== 'torso'
   }
 
-  update(dt: number, t: number, player: Player, boxes: readonly T.Box3[], others: Enemy[]) {
+  update(elapsed: number, player: Player, boxes: readonly T.Box3[], others: Enemy[]) {
+    // Only the portion of this frame inside the five-second window runs in slow motion.
+    const slowed = Math.min(elapsed, this.stasisRemaining)
+    const dt = slowed * stasisScale + (elapsed - slowed)
+    if (slowed > 0) {
+      this.stasisRemaining -= slowed
+      this.mesh.stasis(this.stasisRemaining)
+    }
+    this.poseTime += dt
     const d = this.delta.subVectors(player.position, this.position)
     const distance = d.length()
     let moving = false
@@ -143,7 +178,7 @@ export class Enemy {
     const contact = T.MathUtils.smoothstep(this.strike, 0.01, 0.22)
     const strike = contact * (1 - 1.73 * T.MathUtils.smoothstep(this.strike, 0.22, 0.42) + 0.73 * windup)
     this.mesh.pose(
-      t + this.spawn.at[0],
+      this.poseTime + this.spawn.at[0],
       this.stride,
       this.pace,
       this.crawl,

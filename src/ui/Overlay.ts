@@ -10,7 +10,10 @@ const controls = [
   ['Shift', 'Sprint'],
   ['RMB', 'Aim and focus light'],
   ['LMB', 'Fire cutter'],
-  ['Q / Space / MMB', 'Rotate barrel'],
+  ['Q / Space', 'Rotate barrel'],
+  ['C / MMB', 'Cast Stasis while aiming'],
+  ['F', 'Stomp crate or downed enemy'],
+  ['E', 'Collect nearby supply'],
   ['R', 'Reload'],
   ['Esc', 'Pause'],
 ]
@@ -106,7 +109,7 @@ export class Overlay {
         <h2 id="pageTitle"></h2>
         <div class="bindings">
         ${controls.map(([key, action]) => `<div><span>${action}</span><kbd>${key}</kbd></div>`).join('')}
-        <p>Holding the focused beam on a creature draws it toward you.</p>
+        <p>Walk over supplies to collect them. The arc on your back shows two Stasis cells, each recharging in 22 seconds.</p>
         </div>
         <div class="brief">
           <h3>Deck ${level.deck} &nbsp; / &nbsp; Cargo passage</h3>
@@ -116,11 +119,13 @@ export class Overlay {
           <h3>Light discipline</h3>
           <p>The wide beam lights your path. Hold right mouse for a longer view. Creatures will follow the focused beam back to you.</p>
           <h3>Cut the limbs</h3>
-          <p>Sever a leg to slow a creature. Remove a second limb to kill it. Torso shots cost more ammo.</p>
+          <p>Use Stasis for five seconds of slow motion on a target. Sever a leg, then stomp the crawler or cut a second limb.</p>
+          <h3>Salvage</h3>
+          <p>Look beside cargo stacks for green latches. Shoot a case to break it from a distance or stomp it to save ammo. Fallen creatures also drop supplies when stomped.</p>
         </div>
         <button id="back">${icon('<path d="M20 12H4m7-7-7 7 7 7"/>')} BACK <kbd>ESC</kbd></button>
       </article></div>
-      <footer><span>V 0.1</span><span>${icon(
+      <footer><span>V 0.2</span><span>${icon(
         '<path d="M3 16v-5a9 9 0 0 1 18 0v5M3 13h4v8H5a2 2 0 0 1-2-2zM21 13h-4v8h2a2 2 0 0 0 2-2z"/>'
       )} HEADPHONES RECOMMENDED</span></footer>`
     host.append(this.vignette, this.el)

@@ -262,6 +262,7 @@ nav button:focus-visible {
 }
 .guide {
   width: min(31em, 81vw);
+  font-size: clamp(12px, 1.85vh, 16px);
   max-height: 76vh;
   overflow-y: auto;
   scrollbar-color: #639b9b #112627;
@@ -319,7 +320,7 @@ h2::before {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0.61em 0.33em;
+  padding: 0.45em 0.33em;
   border-bottom: 1px solid #94babb3a;
   font: 1.05em 'Segoe UI', Arial, sans-serif;
 }
@@ -351,11 +352,13 @@ h3 {
   margin: 0.48em 0 1.3em;
 }
 #back {
+  position: sticky;
+  bottom: 0;
   border-top: 1px solid #84a9ab3d;
   width: 100%;
   gap: 0.76em;
   padding: 1.25em 1.72em;
-  background: #06111259;
+  background: #0b1c20f5;
   font-size: 0.9em;
   letter-spacing: 0.13em;
 }

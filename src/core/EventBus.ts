@@ -8,6 +8,11 @@ export interface Events {
   hurt: void
   unlock: void
   reload: void
+  stasisCast: void
+  stasisHit: void
+  stomp: void
+  shatter: void
+  collect: void
 }
 
 /** One bus per session. Subscriptions remain valid across encounter resets. */

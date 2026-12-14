@@ -4,10 +4,33 @@ import type { EventBus } from './EventBus'
 export class ShipAudio {
   private ctx?: AudioContext
   private master!: GainNode
+  private effects!: GainNode
   private noise!: AudioBuffer
   private enabled = true
 
   constructor(bus: EventBus) {
+    bus.on('stasisCast', () => {
+      this.tone(235, 1490, 0.3, 0.17, 'triangle')
+      this.hiss(2350, 0.32, 0.2)
+    })
+    bus.on('stasisHit', () => {
+      this.tone(370, 49, 1.28, 0.25, 'triangle')
+      this.tone(122, 40, 4.9, 0.37)
+      this.tone(125, 42, 4.9, 0.22)
+    })
+    bus.on('stomp', () => {
+      this.tone(147, 28, 0.48, 0.73)
+      this.tone(770, 188, 0.38, 0.19, 'triangle')
+      this.hiss(540, 0.29, 0.84)
+    })
+    bus.on('shatter', () => {
+      this.hiss(2700, 0.48, 0.63)
+      this.tone(880, 621, 0.21, 0.12, 'triangle', 0.08)
+    })
+    bus.on('collect', () => {
+      this.tone(730, 988, 0.13, 0.17)
+      this.tone(1490, 1760, 0.19, 0.13, 'sine', 0.068)
+    })
     bus.on('shot', () => {
       this.tone(1120, 68, 0.28, 0.245, 'sawtooth')
       this.tone(136, 39, 0.36, 0.47)
@@ -56,6 +79,7 @@ export class ShipAudio {
     this.master = ctx.createGain()
     this.master.gain.value = 0
     this.master.connect(limiter)
+    this.reset()
     this.noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate)
     const samples = this.noise.getChannelData(0)
     for (let i = 0; i < samples.length; i++) samples[i] = 2 * Math.random() - 1
@@ -78,6 +102,14 @@ export class ShipAudio {
     air.start()
   }
 
+  // Disconnect lingering one-shot envelopes on a fresh run. Leave the hull drones running.
+  reset() {
+    if (!this.ctx) return
+    this.effects?.disconnect()
+    this.effects = this.ctx.createGain()
+    this.effects.connect(this.master)
+  }
+
   start() {
     if (!this.ctx) this.setup()
     void this.ctx!.resume()
@@ -98,7 +130,7 @@ export class ShipAudio {
     gain.gain.setValueAtTime(0, at)
     gain.gain.linearRampToValueAtTime(volume, at + 0.007)
     gain.gain.exponentialRampToValueAtTime(0.0001, at + duration)
-    gain.connect(this.master)
+    gain.connect(this.effects)
     return gain
   }
 

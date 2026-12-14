@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { batch, box, glow, group, light, link, rock, stain } from '../Materials'
+import { batch, box, glow, group, haze, light, link, rock, stain } from '../Materials'
 
 export const parts = ['torso', 'head', 'leftArm', 'rightArm', 'leftLeg', 'rightLeg'] as const
 export type Part = (typeof parts)[number]
@@ -24,6 +24,8 @@ export class EnemyMesh {
   readonly hitboxes: T.Mesh[] = []
   private readonly bends = new Map<Part, T.Group>()
   private readonly rest = new Map<Part, T.Vector3>()
+  private readonly motes: T.Points
+  private skin?: T.MeshPhongMaterial
 
   constructor() {
     stain(this.root, 0, 0, 0, 2.02, 1.37)
@@ -115,6 +117,41 @@ export class EnemyMesh {
         bend!.attach(claws)
       }
     }
+    // Rigid batches normally share one material across the entire deck. Isolate this body.
+    this.spine.traverse((node) => {
+      if (node instanceof T.Mesh && node.material instanceof T.MeshPhongMaterial) {
+        this.skin ??= node.material.clone()
+        node.material = this.skin
+      }
+    })
+    const points = Array.from({ length: 56 }, (_, i) => {
+      const angle = i * 2.4
+      const r = 0.38 + 0.27 * Math.sin(i * 3.03)
+      return new V(r * Math.cos(angle), (i % 19) * 0.098 - 0.88, r * Math.sin(angle))
+    })
+    this.motes = new T.Points(
+      new T.BufferGeometry().setFromPoints(points),
+      new T.PointsMaterial({
+        color: 0x86faff,
+        map: haze,
+        size: 0.137,
+        blending: T.AdditiveBlending,
+        transparent: true,
+        depthWrite: false,
+      })
+    )
+    this.motes.visible = false
+    this.spine.add(this.motes)
+  }
+
+  stasis(remaining: number) {
+    this.motes.visible = remaining > 0
+    this.motes.rotation.y = remaining * 1.8
+    this.motes.position.y = 0.16 + 0.07 * Math.sin(remaining * 6)
+    if (this.skin) {
+      this.skin.emissive.setHex(0x258ca2)
+      this.skin.emissiveIntensity = Math.min(1, remaining * 4) * (0.84 + 0.16 * Math.cos(remaining * 7))
+    }
   }
 
   private hinge(id: Part, group: T.Group, pivot: T.Vector3) {
@@ -125,6 +162,7 @@ export class EnemyMesh {
   }
 
   reset() {
+    this.stasis(0)
     this.bends.forEach((bend) => bend.rotation.set(0, 0, 0))
     for (const id of parts) {
       const joint = this.joints[id]
