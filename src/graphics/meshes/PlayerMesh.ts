@@ -101,7 +101,7 @@ function projector(parent: T.Group) {
   return lens
 }
 
-// The title projects the Meridian insignia just above the lens. Gameplay leaves the mount free.
+// The title insignia shares the chest lens with the in-game inventory.
 function insignia(lens: T.Group) {
   const map = canvasMap(192, 192, (c) => {
     const spill = c.createLinearGradient(0, 192, 0, 0)
@@ -202,6 +202,7 @@ export interface Motion {
   sprint: number
   aim: number
   pitch: number
+  inspect: number
   recoil: number
   reload: number
   hurt: number
@@ -212,6 +213,10 @@ export class PlayerMesh {
   private readonly waist = group(this.root, 0, 0.94, 0)
   private readonly body = group(this.waist, 0, -0.94, 0)
   private readonly head = helmet(this.body)
+  private readonly gaze = new T.Quaternion()
+  private readonly gazeTarget = new T.Quaternion()
+  private readonly look = new T.Euler(0, 0, 0, 'YXZ')
+  private readonly sight = new T.Vector3()
   private readonly left = arm(this.body, -1)
   private readonly right = arm(this.body, 1)
   // Keep attachment points outside rigid batches so mounted pieces follow the animated joints.
@@ -322,6 +327,19 @@ export class PlayerMesh {
     this.right.fore.rotation.x = 0.28
   }
 
+  /** Aim the visor's local −Z at the projected cell, independently of the camera and weapon. */
+  trackSlot(target: T.Vector3 | undefined, weight: number, dt: number) {
+    if (!target) {
+      this.gaze.identity()
+      return
+    }
+    const v = this.body.worldToLocal(this.sight.copy(target)).sub(this.head.position)
+    this.look.y = T.MathUtils.clamp(Math.atan2(-v.x, -v.z), -1, 1)
+    this.look.x = T.MathUtils.clamp(Math.atan2(v.y, Math.hypot(v.x, v.z)), -0.58, 0.36)
+    this.gaze.slerp(this.gazeTarget.setFromEuler(this.look), 1 - Math.exp(-16 * dt))
+    this.head.quaternion.slerp(this.gaze, weight)
+  }
+
   /** Resolve the support arm in chest space. Keep the elbow below the grip during a reload. */
   private support(weight: number, reload: number) {
     if (weight < 0.001) return
@@ -405,7 +423,8 @@ export class PlayerMesh {
       -0.26 - 0.084 * aim + 0.33 * working,
       0.21 - 0.046 * aim + 0.066 * sprint
     )
-    this.right.fore.rotation.x = 1.054 + 0.091 * aim + 0.28 * working + 0.14 * sprint + 0.064 * recoil
+    this.right.fore.rotation.x =
+      1.054 + 0.091 * aim + 0.28 * working + 0.14 * sprint + 0.064 * recoil - 0.46 * m.inspect
     this.right.hand.rotation.set(0.078 * recoil, 0, -0.58 * working)
     this.support(brace + reach, reload)
     // Place the feet along the movement vector and bend each knee through the return step.

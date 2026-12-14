@@ -10,6 +10,7 @@ const V = T.Vector3
 const origin = new V()
 const forward = new V()
 const lateral = new V()
+const suitLayer = 1
 
 function flashlight() {
   const g = new T.Group()
@@ -90,7 +91,6 @@ export class SceneManager {
   private stable = 0
   private adjusted = false
   private lastChange = 0
-  private cameraClear = true
 
   constructor(host: HTMLElement, level: Level, bus: EventBus) {
     bus.on('sever', () => (this.shake = Math.max(this.shake, 0.56)))
@@ -164,6 +164,13 @@ export class SceneManager {
     )
   }
 
+  /** Near a wall, hide the suit without hiding the projection attached after this call. */
+  addSuit(root: T.Group) {
+    root.traverse((part) => part.layers.set(suitLayer))
+    this.camera.layers.enable(suitLayer)
+    this.scene.add(root)
+  }
+
   muzzleFlash(position: T.Vector3) {
     this.flash.position.copy(position)
     this.flash.intensity = 9
@@ -176,10 +183,12 @@ export class SceneManager {
   }
 
   /** Coarse resolution steps, with hysteresis to avoid frequent buffer reallocations. */
-  pace(dt: number) {
+  pace(dt: number, browsing: boolean) {
     const area = innerWidth * innerHeight
     const max = this.nativeRatio
-    const min = Math.min(max, Math.sqrt(256000 / area))
+    // Preserve the resolution needed to read the projected key labels.
+    const min = Math.min(max, Math.sqrt((browsing ? 1000000 : 256000) / area))
+    if (browsing && this.renderer.getPixelRatio() < min) this.setScale(min)
     if (!this.adjusted) {
       this.adjusted = true
       this.setScale(Math.min(max, Math.sqrt(1130000 / area)))
@@ -218,7 +227,8 @@ export class SceneManager {
     time: number,
     dt: number,
     light: SuitLight,
-    pointer: { x: number; y: number }
+    pointer: { x: number; y: number },
+    projection: number
   ) {
     const cam = this.camera
     if (title) {
@@ -246,45 +256,51 @@ export class SceneManager {
       this.torch.root.position.copy(position).add(origin.set(-0.34, 1.536, -0.31))
       this.torch.root.rotation.set(-0.12, 0.079, 0, 'YXZ')
     } else {
-      cam.fov = 63 - 13 * aim
+      const blend = (normal: number, inspecting: number) => T.MathUtils.lerp(normal, inspecting, projection)
+      cam.fov = blend(63 - 13 * aim, 50)
       // A short rise keeps the first shot on target. Offsets never accumulate into player look.
       const kick = this.reduced.matches ? 0 : 0.048 * this.kick * (1 - this.kick)
       const shake = this.reduced.matches ? 0 : 0.011 * this.shake
       this.kick = Math.max(0, this.kick - dt * 7)
       this.shake = Math.max(0, this.shake - dt * 5.8)
       cam.rotation.set(
-        pitch + kick + shake * Math.sin(time * 105),
-        yaw + shake * Math.cos(time * 132),
+        blend(pitch, -0.055) + kick + shake * Math.sin(time * 105),
+        yaw + 0.622 * projection + shake * Math.cos(time * 132),
         0,
         'YXZ'
       )
       lateral.set(1, 0, 0).applyQuaternion(cam.quaternion)
       cam.getWorldDirection(forward)
       origin.copy(position)
-      origin.y += 1.702 + 0.063 * (1 - aim) + bob
+      // Swing around the right shoulder so the visor and the chest lens share the frame.
+      origin.y += blend(1.702 + 0.063 * (1 - aim) + bob, 1.39)
       cam.position
         .copy(origin)
-        .addScaledVector(lateral, 0.86 - 0.056 * aim)
-        .addScaledVector(forward, -2.15 + aim * 0.86)
+        .addScaledVector(lateral, blend(0.86 - 0.056 * aim, Math.min(0.84, cam.aspect * 0.43)))
+        .addScaledVector(forward, blend(-2.15 + aim * 0.86, -1.34))
       const length = clearance(origin, cam.position, boxes, 0.146)
       cam.position
         .sub(origin)
         .setLength(Math.max(0.02, length - 0.025))
         .add(origin)
-      this.cameraClear = length > 0.8
+      if (length > 0.8) cam.layers.enable(suitLayer)
+      else cam.layers.disable(suitLayer)
       cam.position.y = T.MathUtils.clamp(cam.position.y, 0.24, 3.71)
-      this.fill.position.copy(position).addScaledVector(forward, -1.18)
-      this.fill.position.y = 2.37
-      this.rim.position.copy(position).addScaledVector(lateral, -1.27)
-      this.rim.position.y = 2.04
+      // Reuse the suit lights for soft projector spill and a warm edge on the backplate.
+      this.fill.position
+        .copy(position)
+        .addScaledVector(forward, blend(-1.18, 0.12))
+        .addScaledVector(lateral, 1.04 * projection)
+      this.fill.position.y = blend(2.37, 1.76)
+      this.rim.position.copy(position).addScaledVector(lateral, -1.27).addScaledVector(forward, -projection)
+      this.rim.position.y = blend(2.04, 2.52)
       this.rim.color.setHex(0xc47b59)
-      this.rim.intensity = 0.66
-      this.fill.intensity = 0.43
+      this.rim.intensity = blend(0.66, 20)
+      this.fill.intensity = blend(0.43, 8)
       this.torch.aim(light)
     }
     cam.updateProjectionMatrix()
     cam.updateMatrixWorld()
-    return this.cameraClear
   }
 
   draw(t: number, dt: number, unlocked: boolean) {

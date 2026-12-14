@@ -7,12 +7,14 @@ import type { PickupKind, Point } from '../world/LevelTypes'
 import { PlasmaCutter, type Weapon } from './Weapon'
 import type { Enemy } from './Enemy'
 import { Stasis } from './Stasis'
+import { Inventory, itemTypes } from './Inventory'
 
 export interface Actions {
   fire: boolean
   stasis: boolean
   stomp: boolean
   collect: boolean
+  drop: boolean
 }
 
 /** Shared by the renderer and perception. Distances are metres, angles are half-cones. */
@@ -62,6 +64,7 @@ export class Player {
   readonly stasis = new Stasis()
   readonly position = this.mesh.root.position
   readonly weapon: Weapon
+  readonly inventory: Inventory
   hp = 100
   yaw = 0
   pitch = -0.041
@@ -75,10 +78,12 @@ export class Player {
   private sprint = 0
   private immunity = 0
   private stompTime = 0
+  private inspect = 0
   private readonly move = new T.Vector3()
 
   constructor(private readonly start: Point, private readonly bus: EventBus) {
-    this.weapon = new PlasmaCutter(bus)
+    this.inventory = new Inventory(bus)
+    this.weapon = new PlasmaCutter(bus, this.inventory)
     this.reset()
   }
 
@@ -89,25 +94,38 @@ export class Player {
     this.pitch = -0.041
     this.mesh.root.rotation.y = this.yaw = this.aim = this.bob = this.stride = this.speed = this.immunity = 0
     this.forward = this.strafe = this.sprint = this.turn = 0
+    this.inventory.reset()
     this.weapon.reset()
+    this.inspect = 0
     this.stompTime = 0
     this.stasis.reset()
     this.mesh.stasis(this.stasis.energy)
   }
 
-  collect(kind: PickupKind) {
-    if (kind === 'plasma') this.weapon.addAmmo(6)
-    if (kind === 'med') {
-      if (this.hp <= 0 || this.hp >= 100) return false
-      this.hp = Math.min(100, this.hp + 35)
-      this.mesh.health(this.hp)
-    }
-    if (kind === 'stasis') {
-      if (!this.stasis.refill()) return false
-      this.mesh.stasis(this.stasis.energy)
-    }
+  collect(kind: PickupKind, count: number) {
+    if (!this.inventory.add(itemTypes[kind], count)) return false
+    this.weapon.syncAmmo()
     this.bus.emit('collect')
     return true
+  }
+
+  private useItem() {
+    const selected = this.inventory.selected
+    if (!selected) return
+    if (selected.type === 'plasma_ammo') {
+      this.weapon.requestReload()
+      return
+    }
+    if (selected.type === 'med_pack') {
+      if (this.hp <= 0 || this.hp >= 100) return this.bus.emit('dry')
+      this.hp = Math.min(100, this.hp + 35)
+      this.mesh.health(this.hp)
+    } else {
+      if (!this.stasis.refill()) return this.bus.emit('dry')
+      this.mesh.stasis(this.stasis.energy)
+    }
+    this.inventory.takeSelected()
+    this.bus.emit('useItem')
   }
 
   damage(amount: number) {
@@ -120,10 +138,25 @@ export class Player {
 
   update(dt: number, t: number, input: Input, boxes: readonly T.Box3[], enemies: Enemy[]): Actions {
     this.immunity -= dt
-    const aiming = input.down('Mouse2')
+    const inv = this.inventory
+    const toggled = input.pressed('Tab', 'KeyI')
+    if (toggled) inv.toggle()
+    const browsing = inv.open || toggled
+    if (browsing) {
+      this.stompTime = 0
+      this.aim = 0
+      if (inv.open) {
+        inv.move(
+          Number(input.pressed('KeyD', 'ArrowRight')) - Number(input.pressed('KeyA', 'ArrowLeft')),
+          Number(input.pressed('KeyS', 'ArrowDown')) - Number(input.pressed('KeyW', 'ArrowUp'))
+        )
+        if (input.pressed('Enter', 'Space')) this.useItem()
+      }
+    }
+    const aiming = !browsing && input.down('Mouse2')
     const cast = this.stasis.update(dt, aiming && input.castStasis)
     this.mesh.stasis(this.stasis.energy)
-    if (input.stomp && this.stompTime <= 0) this.stompTime = 0.76
+    if (!browsing && input.stomp && this.stompTime <= 0) this.stompTime = 0.76
     // Strike once as the boot lands, even if a long frame skips over contact.
     const previous = this.stompTime
     this.stompTime = Math.max(0, previous - dt)
@@ -132,12 +165,14 @@ export class Player {
     const phase = Math.min(1, (0.76 - this.stompTime) / 0.6)
     this.aim = T.MathUtils.damp(this.aim, aiming ? 1 : 0, 14, dt)
     const sensitivity = 0.00225 - this.aim * 0.00095
-    this.yaw -= input.dx * sensitivity
-    this.pitch = T.MathUtils.clamp(this.pitch - input.dy * sensitivity, -0.99, 0.87)
+    if (!browsing) {
+      this.yaw -= input.dx * sensitivity
+      this.pitch = T.MathUtils.clamp(this.pitch - input.dy * sensitivity, -0.99, 0.87)
+    }
     this.mesh.root.rotation.y = this.yaw
-    const sprint = !aiming && input.down('ShiftLeft', 'ShiftRight')
-    const x = Number(input.down('KeyD')) - Number(input.down('KeyA'))
-    const z = Number(input.down('KeyS')) - Number(input.down('KeyW'))
+    const sprint = !browsing && !aiming && input.down('ShiftLeft', 'ShiftRight')
+    const x = browsing ? 0 : Number(input.down('KeyD')) - Number(input.down('KeyA'))
+    const z = browsing ? 0 : Number(input.down('KeyS')) - Number(input.down('KeyW'))
     const d = this.move.set(x, 0, z).applyQuaternion(this.mesh.root.quaternion)
     d.setLength(dt * (sprint ? 5.15 : aiming ? 1.65 : 2.92) * T.MathUtils.smoothstep(phase, 0.55, 1))
     for (const enemy of enemies) {
@@ -158,24 +193,27 @@ export class Player {
     this.speed = T.MathUtils.damp(this.speed, dist > 0 ? (sprint ? 1 : 0.65) : 0, 13, dt)
     this.bob = 0.021 * this.speed * Math.cos(this.stride * 2)
     this.light.update(this.position, this.yaw, this.pitch, this.aim, this.bob)
-    const shot = this.weapon.update(dt, input)
+    const shot = this.weapon.update(dt, browsing ? null : input)
     const norm = Math.hypot(x, z) || 1
     this.forward = T.MathUtils.damp(this.forward, -z / norm, 16, dt)
     this.strafe = T.MathUtils.damp(this.strafe, x / norm, 16, dt)
     this.turn = T.MathUtils.damp(
       this.turn,
-      T.MathUtils.clamp((-input.dx * sensitivity) / (dt * 3 + 0.001), -1, 1),
+      browsing ? 0 : T.MathUtils.clamp((-input.dx * sensitivity) / (dt * 3 + 0.001), -1, 1),
       10,
       dt
     )
     this.sprint = T.MathUtils.damp(this.sprint, sprint && dist > 0 ? 1 : 0, 10, dt)
+    this.inspect = shot || cast ? 0 : T.MathUtils.damp(this.inspect, inv.open ? 1 : 0, 19, dt)
+    const posePitch = T.MathUtils.lerp(this.pitch, -0.45, this.inspect)
     this.mesh.pose({
       time: t,
       stomp: phase,
       stride: this.stride,
       speed: this.speed,
       aim: this.aim,
-      pitch: this.pitch,
+      pitch: posePitch,
+      inspect: this.inspect,
       recoil: this.weapon.recoil,
       reload: this.weapon.reload,
       turn: this.turn,
@@ -184,7 +222,13 @@ export class Player {
       sprint: this.sprint,
       hurt: Math.max(0, (this.immunity - 0.5) / 0.32) ** 2,
     })
-    this.weapon.pose(this.mesh.grip, this.yaw, this.pitch, this.aim)
-    return { fire: shot, stasis: cast, stomp, collect: input.collect }
+    this.weapon.pose(this.mesh.grip, this.yaw, posePitch, this.aim, this.inspect)
+    return {
+      fire: shot,
+      stasis: cast,
+      stomp,
+      collect: !browsing && input.collect,
+      drop: inv.open && input.pressed('KeyX'),
+    }
   }
 }

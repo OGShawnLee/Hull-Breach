@@ -320,7 +320,7 @@ h2::before {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0.45em 0.33em;
+  padding: 0.34em 0.33em;
   border-bottom: 1px solid #94babb3a;
   font: 1.05em 'Segoe UI', Arial, sans-serif;
 }

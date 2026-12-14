@@ -2,6 +2,7 @@ import * as T from 'three'
 import { CutterMesh } from '../graphics/meshes/CutterMesh'
 import type { EventBus } from '../core/EventBus'
 import type { Input } from '../core/Input'
+import type { Inventory } from './Inventory'
 
 export interface Shot {
   origin: T.Vector3
@@ -15,10 +16,11 @@ export interface Weapon {
   readonly root: T.Group
   readonly recoil: number
   readonly reload: number
-  update(dt: number, input: Input): boolean
-  pose(grip: T.Object3D, yaw: number, pitch: number, aim: number): void
+  update(dt: number, input: Input | null): boolean
+  pose(grip: T.Object3D, yaw: number, pitch: number, aim: number, inspect: number): void
   trajectory(): Shot
-  addAmmo(rounds: number): void
+  requestReload(): boolean
+  syncAmmo(): void
   reset(): void
 }
 
@@ -27,7 +29,6 @@ export class PlasmaCutter implements Weapon {
   readonly root = this.mesh.root
   private readonly capacity = 10
   private rounds = this.capacity
-  private reserve = 12
   private cooldown = 0
   private loading = 0
   private vertical = false
@@ -38,26 +39,36 @@ export class PlasmaCutter implements Weapon {
     return this.loading > 0 ? 1 - this.loading / 1.34 : 0
   }
 
-  constructor(private readonly bus: EventBus) {}
+  constructor(private readonly bus: EventBus, private readonly inventory: Inventory) {}
 
-  addAmmo(rounds: number) {
-    this.reserve += rounds
-    this.mesh.ammo(this.rounds, this.reserve, this.loading > 0)
+  syncAmmo() {
+    this.mesh.ammo(this.rounds, this.inventory.ammo, this.loading > 0)
+  }
+
+  requestReload() {
+    if (this.loading > 0) return false
+    if (!this.inventory.ammo || this.rounds === this.capacity) {
+      this.bus.emit('dry')
+      return false
+    }
+    this.loading = 1.34
+    this.bus.emit('reload')
+    return true
   }
 
   reset() {
     this.rounds = this.capacity
-    this.reserve = 12
     this.loading = this.cooldown = this.turn = this.recoil = 0
     this.vertical = false
     this.mesh.barrel.rotation.z = 0
-    this.mesh.ammo(this.rounds, this.reserve, false)
+    this.mesh.screen.color.setScalar(1)
+    this.syncAmmo()
   }
 
-  update(dt: number, input: Input) {
+  update(dt: number, input: Input | null) {
     this.cooldown -= dt
     this.recoil = Math.max(0, this.recoil - 5.2 * dt)
-    if (input.pressed('KeyQ', 'Space')) {
+    if (input?.pressed('KeyQ', 'Space')) {
       this.vertical = !this.vertical
       this.bus.emit('click')
     }
@@ -66,20 +77,21 @@ export class PlasmaCutter implements Weapon {
     if (this.loading > 0) {
       this.loading = Math.max(0, this.loading - dt)
       if (this.loading === 0) {
-        const transfer = Math.min(this.capacity - this.rounds, this.reserve)
+        const transfer = this.inventory.takeAmmo(this.capacity - this.rounds)
         this.rounds += transfer
-        this.reserve -= transfer
-        this.bus.emit('click')
+        this.bus.emit(transfer ? 'click' : 'dry')
       }
     } else if (
-      this.reserve > 0 &&
-      this.rounds < this.capacity &&
-      (input.pressed('KeyR') || (this.rounds === 0 && this.cooldown <= 0 && input.down('Mouse0')))
+      input &&
+      (input.pressed('KeyR') ||
+        (this.rounds === 0 &&
+          (input.pressed('Mouse0') ||
+            (this.cooldown <= 0 && this.inventory.ammo > 0 && input.down('Mouse0')))))
     ) {
-      this.loading = 1.34
-      this.bus.emit('reload')
+      this.requestReload()
     }
     const fire =
+      input !== null &&
       this.loading === 0 &&
       this.cooldown <= 0 &&
       this.rounds > 0 &&
@@ -90,21 +102,24 @@ export class PlasmaCutter implements Weapon {
       this.cooldown = 0.28
       this.bus.emit('shot')
     }
-    this.mesh.ammo(this.rounds, this.reserve, this.loading > 0)
+    this.syncAmmo()
     return fire
   }
 
-  pose(grip: T.Object3D, yaw: number, pitch: number, aim: number) {
+  pose(grip: T.Object3D, yaw: number, pitch: number, aim: number, inspect: number) {
     grip.getWorldPosition(this.root.position)
     const arc = Math.sin(this.reload * Math.PI)
-    this.root.position.y += 0.144 - 0.042 * arc
+    this.root.position.y += 0.144 * (1 - inspect) - 0.042 * arc
     this.root.rotation.set(
       pitch - 0.15 * (1 - aim) + 0.079 * this.recoil,
-      yaw + 0.35 * arc,
-      0.89 * arc,
+      yaw + 0.35 * arc - 0.28 * inspect,
+      0.89 * arc + 0.18 * inspect,
       'YXZ'
     )
-    this.root.translateZ(0.089 * this.recoil)
+    // Pivot the lowered cutter at the grip and fade its display below the projection.
+    this.root.translateY(0.144 * inspect)
+    this.root.translateZ(0.089 * this.recoil - 0.051 * inspect)
+    this.mesh.screen.color.setScalar(1 - 0.99 * inspect)
     this.root.updateMatrixWorld(true)
   }
 

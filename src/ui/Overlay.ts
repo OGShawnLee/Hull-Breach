@@ -14,6 +14,7 @@ const controls = [
   ['C / MMB', 'Cast Stasis while aiming'],
   ['F', 'Stomp crate or downed enemy'],
   ['E', 'Collect nearby supply'],
+  ['Tab / I', 'Open RIG Inventory'],
   ['R', 'Reload'],
   ['Esc', 'Pause'],
 ]
@@ -109,7 +110,7 @@ export class Overlay {
         <h2 id="pageTitle"></h2>
         <div class="bindings">
         ${controls.map(([key, action]) => `<div><span>${action}</span><kbd>${key}</kbd></div>`).join('')}
-        <p>Walk over supplies to collect them. The arc on your back shows two Stasis cells, each recharging in 22 seconds.</p>
+        <p>WASD or arrows to navigate. Enter or Space to use. X to drop. Tab, I or Esc to close. Enemies keep moving.</p>
         </div>
         <div class="brief">
           <h3>Deck ${level.deck} &nbsp; / &nbsp; Cargo passage</h3>
@@ -125,7 +126,7 @@ export class Overlay {
         </div>
         <button id="back">${icon('<path d="M20 12H4m7-7-7 7 7 7"/>')} BACK <kbd>ESC</kbd></button>
       </article></div>
-      <footer><span>V 0.2</span><span>${icon(
+      <footer><span>V 0.3</span><span>${icon(
         '<path d="M3 16v-5a9 9 0 0 1 18 0v5M3 13h4v8H5a2 2 0 0 1-2-2zM21 13h-4v8h2a2 2 0 0 0 2-2z"/>'
       )} HEADPHONES RECOMMENDED</span></footer>`
     host.append(this.vignette, this.el)

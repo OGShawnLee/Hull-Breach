@@ -13,6 +13,13 @@ export interface Events {
   stomp: void
   shatter: void
   collect: void
+  inventoryReset: void
+  holoOpen: void
+  holoClose: void
+  cursor: void
+  useItem: void
+  inventoryFull: void
+  dry: void
 }
 
 /** One bus per session. Subscriptions remain valid across encounter resets. */

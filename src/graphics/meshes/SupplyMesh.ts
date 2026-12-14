@@ -158,5 +158,5 @@ export function pickup(scene: T.Scene, kind: PickupKind) {
   batch(model)
   stain(root, 0, 0, 0, 0.84, 0.62)
   root.visible = false
-  return { kind, root, age: 0 }
+  return { kind, root, age: 0, count: 1, manualOnly: false, denied: false }
 }

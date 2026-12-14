@@ -1,4 +1,5 @@
 import { SceneManager } from '../graphics/SceneManager'
+import { InventoryHolo } from '../graphics/meshes/InventoryHolo'
 import { Combat } from '../game/Combat'
 import { Enemy } from '../game/Enemy'
 import { GameState, type Phase } from '../game/GameState'
@@ -19,6 +20,7 @@ export class Engine {
   private readonly input: Input
   private readonly overlay: Overlay
   private readonly player: Player
+  private readonly holo: InventoryHolo
   private readonly enemies: Enemy[]
   private readonly combat: Combat
   private readonly pickups: Pickups
@@ -31,11 +33,22 @@ export class Engine {
     const g = (this.graphics = new SceneManager(host, level, this.bus))
     this.boxes = levelBounds(level)
     this.player = new Player(level.start, this.bus)
+    g.addSuit(this.player.mesh.root)
+    this.holo = new InventoryHolo(this.player.mesh.mounts.projector, level)
+    this.bus.on('inventoryReset', () => this.holo.reset())
     this.enemies = level.enemies.map((spawn) => new Enemy(spawn, this.bus))
-    g.scene.add(this.player.mesh.root, this.player.weapon.root, ...this.enemies.map((e) => e.mesh.root))
+    g.scene.add(this.player.weapon.root, ...this.enemies.map((e) => e.mesh.root))
     this.pickups = new Pickups(g.scene, g.corridor, this.boxes, this.enemies, this.bus)
     this.combat = new Combat(g.scene, g.camera, g.corridor.targets, this.enemies, this.pickups, this.bus)
-    this.input = new Input(g.renderer.domElement, () => this.stop('paused'))
+    this.input = new Input(
+      g.renderer.domElement,
+      () => this.stop('paused'),
+      () => {
+        if (!this.player.inventory.open) return false
+        this.player.inventory.close()
+        return true
+      }
+    )
     this.overlay = new Overlay(
       host,
       level,
@@ -91,14 +104,16 @@ export class Engine {
     let actions: Actions | undefined
     if (title) p.mesh.idle(this.clock)
     else {
-      g.pace(dt)
+      g.pace(dt, p.inventory.open)
       s.elapsed += dt
       s.damageFlash = Math.max(0, s.damageFlash - dt * 2.7)
       actions = p.update(dt, s.elapsed, input, this.boxes, this.enemies)
       if (actions.fire) g.muzzleFlash(p.weapon.trajectory().origin)
       for (const e of this.enemies) e.update(dt, p, this.boxes, this.enemies)
     }
-    p.mesh.root.visible = g.view(
+    // Firing during a closing fold must use the gameplay camera for the centre ray.
+    const projection = this.holo.advance(dt, p.inventory.open, !!(actions?.fire || actions?.stasis))
+    g.view(
       p.position,
       p.yaw,
       p.pitch,
@@ -109,7 +124,8 @@ export class Engine {
       this.clock,
       dt,
       p.light,
-      this.overlay.pointer
+      this.overlay.pointer,
+      projection
     )
     if (actions) {
       for (const enemy of this.enemies) {
@@ -117,6 +133,8 @@ export class Engine {
       }
       this.pickups.update(dt, p, actions)
       this.combat.update(dt, p, actions)
+      const slot = this.holo.update(g.camera, projection, p.inventory, p.hp, p.stasis.energy, this.clock)
+      p.mesh.trackSlot(slot, projection, dt)
       if (!s.unlocked && this.enemies.every((e) => e.dead)) {
         s.unlocked = true
         this.unlockedAt = s.elapsed

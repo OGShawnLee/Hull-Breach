@@ -20,6 +20,7 @@ export class CutterMesh {
   readonly barrel = group(this.root, 0, 0, -0.303)
   readonly muzzle = group(this.barrel, 0, 0, -0.162)
   private readonly display = canvasMap(192, 96, () => {})
+  readonly screen = new T.MeshBasicMaterial({ map: this.display })
   private last = ''
 
   constructor() {
@@ -34,15 +35,7 @@ export class CutterMesh {
     rod(casing, rubber, 0, 0, -0.248, 0.117, 0.098, 10).rotation.x = Math.PI / 2
     plate(casing, rubber, 0.105, 0.07, 0.134, 0.246, 0.137, 0.044)
     batch(casing)
-    const counter = panel(
-      this.root,
-      new T.MeshBasicMaterial({ map: this.display }),
-      0.105,
-      0.07,
-      0.168,
-      0.231,
-      0.12
-    )
+    const counter = panel(this.root, this.screen, 0.105, 0.07, 0.168, 0.231, 0.12)
     counter.rotation.x = -0.24
     plate(this.barrel, trim, 0, 0, 0, 0.432, 0.104, 0.098)
     box(this.barrel, rubber, 0, 0, -0.075, 0.393, 0.061, 0.081)
