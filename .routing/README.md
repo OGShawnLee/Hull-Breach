@@ -1,54 +1,102 @@
 # Hullbreach v0.3 project map
 
-Start with the symptom or feature in the table. Links point to the source files. The [play guide](../README.md) describes controls and expected behavior. The [roadmap](../ROADMAP.md) covers future work.
+Use the [player guide](../README.md) for current behaviour, the [controls table](../README.md#controls) for bindings and the [roadmap](../ROADMAP.md) for future work. The playable build has one deck, one enemy type, a Plasma Cutter, Stasis, salvage and a real-time inventory. The extra weapon positions and two key slots are placeholders.
 
-## Startup and frame order
+[Find a file](#find-a-file) · [Frame order](#frame-order) · [Reset lifecycle](#reset-lifecycle) · [Change a feature](#change-a-feature) · [Verification](#verification) · [Screenshots](#screenshots)
 
-[Open the HTML shell](../index.html) to find `#game`. [main.ts](../src/main.ts) imports the stylesheet and passes `level01` to [Engine.ts](../src/core/Engine.ts). The engine creates one scene, player, enemy set, combat simulation, event bus and overlay per session.
+## Find a file
 
-1. `Engine.frame` clamps elapsed time to 0.05 seconds. The title runs `PlayerMesh.idle` and menu parallax. Paused and end screens keep the last rendered frame.
-2. During play, `Player.update` routes inventory or gameplay input, updates movement, light and weapon, and poses both meshes. It returns `Actions` with fire, Stasis, stomp contact, collect and drop flags. Browsing locks the player in place and passes null input to the weapon. Reload, recharge and damage timers continue. A shot triggers the reusable muzzle light. Each `Enemy.update` advances perception, movement, attacks and pose.
-3. `InventoryHolo.advance` samples the open state after enemy attacks. Its 150 ms fold drives `SceneManager.view` and the panel together. The camera applies recoil and shake. `Pickups.update` resolves drops, stomps and collection. `Combat.update` projects the sight and sweeps both projectile types against the current surfaces. Stasis hits affect the next enemy step.
-4. `InventoryHolo.update` fits the chest projection to the available space and reads the final cargo and suit state. It returns the selected cell centre in world coordinates. `PlayerMesh.trackSlot` turns the helmet toward that point in chest space, leaving player aim and combat rays unchanged. Engine checks the encounter outcome, calls `Input.endFrame` and draws the scene. The flash intensity falls after drawing. Only active gameplay advances simulation timers.
-
-## Where to make a change
+[The HTML shell](../index.html) provides `#game`. [main.ts](../src/main.ts) imports the stylesheet and passes `level01` to one [Engine](../src/core/Engine.ts). Its constructor wires the shared scene, player, enemies, collision boxes, systems, input, audio and overlay. Follow the owning method below before changing a caller.
 
 | Task | Start here | Follow through |
 | --- | --- | --- |
-| Start, pause, restart, victory | [Engine.ts](../src/core/Engine.ts) · `play`, `stop`, `frame` | [GameState.ts](../src/game/GameState.ts) owns phase, elapsed time, damage flash and unlock state. The engine checks enemy deaths and exit proximity. |
-| Key binding or mouse look | [Input.ts](../src/core/Input.ts) · pointer lock, `down`, `pressed` | [Player.ts](../src/game/Player.ts) consumes movement and look. [Weapon.ts](../src/game/Weapon.ts) consumes fire, rotate and reload. Update the control hints too. |
-| Suit, gait, hand alignment, health | [PlayerMesh.ts](../src/graphics/meshes/PlayerMesh.ts) · `helmet`, `arm`, `pose`, `support`, `health` | `Player.damage` owns HP. `Player.update` supplies `Motion` and passes the right-hand `grip` to the weapon. |
-| Stasis charge, projectile, slowing | [Stasis.ts](../src/game/Stasis.ts) · `Stasis`, `StasisBolt`, duration and scale | Aim + C or middle-click spends one cell. `PlayerMesh.stasis` sets arc draw ranges. `Combat.advanceStasis` calls `Enemy.freeze`. The debuff uses elapsed game seconds while AI, attacks and the local pose clock use scaled time. `EnemyMesh.stasis` controls per-enemy tint and particles. |
-| Stomp, supplies, pickups | [Pickups.ts](../src/game/Pickups.ts) · `stomp`, `spawn`, `update` | F starts a pose in Player.ts. Boot contact triggers a forward test once. `Enemy.stomp` allows a single drop per crawler or corpse. E extends walk-over range. `Player.collect` stores supplies. Full pickups stay on the deck and buzz once per approach or E press. `dropSelected` checks clearance and preserves the stack count. |
-| Inventory, reserves, packs | [Inventory.ts](../src/game/Inventory.ts) · `add`, `takeSelected`, `takeAmmo` | Tab or I toggles. WASD or arrows wrap the cursor. Enter or Space calls `Player.useItem`. X requests a drop. R or using Plasma Energy starts a reload. The cutter takes available ammo on completion and reads the reserve from `Inventory.ammo`. |
-| Chest projection | [InventoryHolo.ts](../src/graphics/meshes/InventoryHolo.ts) · `draw`, `advance`, `update` | `SceneManager.addSuit` assigns the suit to layer 1. The lens glow and beam inherit that layer. The panel stays on layer 0 so it remains visible near walls. Increment `Inventory.revision` on cargo, weapon or key changes. Cursor, HP and visible cell fill also invalidate the canvas. Scan lines run in the shader. |
-| Inventory framing and pose | [SceneManager.ts](../src/graphics/SceneManager.ts) · `view` | The camera swings right and reuses the suit lights. `InventoryHolo.cellX` and `cellY` share the layout with helmet tracking. `Player.update` lowers the arm and passes the inspection weight to `Weapon.pose`. Firing during a closing fold restores combat framing before the raycast. |
-| Recoil, impact shake, flash | `SceneManager.muzzleFlash`, `view`, `draw` | The scene keeps one flash light. Hurt and sever events start shake. Reduced motion suppresses camera offsets. Weapon recoil still drives the hand pose. |
-| Camera, fog, light, performance | [SceneManager.ts](../src/graphics/SceneManager.ts) · `view`, `flashlight`, `draw`, `pace` | `SuitLight` in Player.ts supplies beam geometry to rendering and enemy perception. `Enemy.update` accumulates exposure. `pace` adjusts render resolution. |
-| Ammo, barrel rotation, shot pattern | [Weapon.ts](../src/game/Weapon.ts) · `Weapon`, `PlasmaCutter`, `Shot` | [CutterMesh.ts](../src/graphics/meshes/CutterMesh.ts) provides barrel, muzzle and ammo display. [Combat.ts](../src/game/Combat.ts) uses `emit` for three rays, `advance` for travel and `hit` for impacts. |
-| Enemy behavior or limb hits | [Enemy.ts](../src/game/Enemy.ts) · `update`, `hit` | [EnemyMesh.ts](../src/graphics/meshes/EnemyMesh.ts) defines joints, poses and `userData.part` tags. Combat maps hitboxes to enemies at construction and detaches severed joints. |
-| Deck layout or encounter tuning | [Level01.ts](../src/world/Level01.ts) · crates, lighting, spawns | [LevelTypes.ts](../src/world/LevelTypes.ts) defines `Level` and `exitZ`. Pass another level from main.ts. [CorridorKit.ts](../src/graphics/meshes/CorridorKit.ts) builds geometry, ray targets and animated doors. |
-| Supply placement and appearance | [Supplies.ts](../src/world/Supplies.ts) · `generateSupplies` | `CorridorKit` generates sites from cargo bounds once per deck. Set `supplyDensity` (0–1 per eligible stack) and `supplyDrops` in Level01.ts. [SupplyMesh.ts](../src/graphics/meshes/SupplyMesh.ts) builds the green-latched cases, cartridges, med kits and batteries. |
-| Walking through cover, camera clipping, blocked shots | [Collision.ts](../src/physics/Collision.ts) · `levelBounds`, `slide`, `clearance` | Movement and sight clearance use boxes. Shots use `CorridorKit.targets` and Three.js raycasts. Check both representations when adding solid geometry. |
-| Palette, generated textures, geometry | [Materials.ts](../src/graphics/Materials.ts) · `alloy`, `canvasMap`, `batch` | The mesh builders consume these helpers. Keep moving joints and changing displays separate from rigid batches. |
-| Sound or event feedback | [EventBus.ts](../src/core/EventBus.ts) · `Events`, `emit`, `on` | [Audio.ts](../src/core/Audio.ts) synthesizes cues. Engine also subscribes to `hurt`. Subscriptions persist across restarts. |
-| Menus, hints, parallax | [Overlay.ts](../src/ui/Overlay.ts) · `show`, `navigate`, `update` | [style.css](../src/ui/style.css) styles the layers. The title camera also receives `Overlay.pointer`. Check keyboard navigation and reduced motion. |
+| Start, pause, death or exit | [Engine.ts](../src/core/Engine.ts) · `play`, `stop`, `frame` | [GameState.ts](../src/game/GameState.ts) holds phase, elapsed time, damage flash and unlock state. |
+| Bindings and pointer lock | [Input.ts](../src/core/Input.ts) · `down`, `pressed`, `endFrame` | [Player.ts](../src/game/Player.ts) routes actions. Check both gameplay and browsing. |
+| Movement, health and focused light | [Player.ts](../src/game/Player.ts) · `Player.update`, `damage`, `SuitLight` | [Collision.ts](../src/physics/Collision.ts) handles sliding and clearance. Rendering and enemy perception share the beam parameters. |
+| Inventory and reloads | [Inventory.ts](../src/game/Inventory.ts) · `add`, `takeSelected`, `takeAmmo` | [Weapon.ts](../src/game/Weapon.ts) owns the magazine and reload timer. [CutterMesh.ts](../src/graphics/meshes/CutterMesh.ts) draws the counter. |
+| Panel, icons and gaze | [InventoryHolo.ts](../src/graphics/meshes/InventoryHolo.ts) · `draw`, `advance`, `update` | [PlayerMesh.ts](../src/graphics/meshes/PlayerMesh.ts) owns the projector mount, helmet, arm poses, grip and gauges. |
+| Camera, fog, lights and resolution | [SceneManager.ts](../src/graphics/SceneManager.ts) · `view`, `muzzleFlash`, `pace`, `draw` | Reuse the flash light. Reduced motion suppresses recoil and shake in the camera. The hand still animates. |
+| Laser, impacts and severing | [Combat.ts](../src/game/Combat.ts) · `emit`, `trace`, `advance`, `hit` | [Enemy.ts](../src/game/Enemy.ts) decides damage, pursuit, crawling and death. [EnemyMesh.ts](../src/graphics/meshes/EnemyMesh.ts) owns joints and hitboxes. |
+| Stasis timing and effects | [Stasis.ts](../src/game/Stasis.ts) · `Stasis`, `StasisBolt` | `Combat.advanceStasis` resolves travel. `Enemy.freeze` starts the timer. `EnemyMesh.stasis` controls tint and particles. |
+| Deck layout, exit or spawns | [Level01.ts](../src/world/Level01.ts) · [LevelTypes.ts](../src/world/LevelTypes.ts) | [CorridorKit.ts](../src/graphics/meshes/CorridorKit.ts) builds bays, cargo, signs, door motion and ray targets. |
+| Case placement, stomp, loot or drops | [Supplies.ts](../src/world/Supplies.ts) · [Pickups.ts](../src/game/Pickups.ts) | [SupplyMesh.ts](../src/graphics/meshes/SupplyMesh.ts) builds the case, ray target and floor models. |
+| Shared geometry and textures | [Materials.ts](../src/graphics/Materials.ts) · `alloy`, `canvasMap`, `batch` | Batch rigid pieces only. Keep moving joints, detachable parts and changing displays separate. |
+| Cues and subscriptions | [EventBus.ts](../src/core/EventBus.ts) · `Events`, `on`, `emit` | [Audio.ts](../src/core/Audio.ts) synthesises tones and filtered noise. Subscribe once in constructors. |
+| Title, parallax and hints | [Overlay.ts](../src/ui/Overlay.ts) · `show`, `navigate`, `update` | [style.css](../src/ui/style.css) styles the menu layers. The title camera also reads `Overlay.pointer`. |
 
-## Integration details
+## Frame order
 
-- **Coordinates.** Metres, Y up, travel toward −Z. Level points are `[x, z]` at floor height. `levelBounds` returns four perimeter boxes first. Enemy steering treats subsequent boxes as cargo.
-- **Suit attachments.** Add pieces to `PlayerMesh.mounts.leftShoulder` and `rightShoulder` at the animated upper-arm pivots. `mounts.projector` sits on the chest lens. Its local +Y points along the projection and −Z faces out. The title insignia hides in `pose`. Keep the lens, glow and animated panel out of rigid batches.
-- **Breakable cases.** `levelBounds` builds permanent collision. The generator reserves an approach beside cargo and avoids the aisle, ribs and spawns. `Combat.advance` and `Pickups.stomp` call `Pickups.breakCase` with the same ray target. It removes the target and obstacle in place before dropping loot once. Keep the case outside `batch`. Sight and Stasis traces leave cases intact.
-- **Browsing.** Keep `GameState.phase` playing and pointer lock active. `hurt` dismisses the projection through the inventory's bus listener. Escape closes first. If the browser releases lock itself, Input retries on the next click. Only an actual pause stops simulation.
-- **Reset.** Resume preserves the encounter. A fresh `Engine.play` resets state, audio effects, graphics, combat, pickups, player and enemies. `Player.reset` calls `Inventory.reset` before the cutter refreshes. `inventoryReset` hides the mesh immediately and clears its fold and cache. Reset new transient fields with their owners. Reuse hidden projectiles and drops. `EnemyMesh.reset` reparents severed joints. Register bus handlers in constructors once.
+[Engine.frame](../src/core/Engine.ts) clamps the step to 0–50 ms. Inactive phases update the overlay. The title also runs `PlayerMesh.idle`, camera placement and scene drawing. Paused, dead and won phases return before advancing the scene.
 
-## Verify a patch
+During `playing`, preserve this order.
 
-Run `bun install` on a fresh checkout. Run `bun run typecheck` and `bun run build` separately. [package.json](../package.json) lists scripts, [tsconfig.json](../tsconfig.json) enforces strict checks and [vite.config.ts](../vite.config.ts) configures bundling. Keep art and audio procedural.
+1. **Read input and pose the player.** `SceneManager.pace` samples frame time. Advance the game clock and decay the damage flash. `Player.update` handles inventory input, Stasis, stomp contact, movement, light, weapon and poses. It returns `Actions` for fire, Stasis, stomp, collect and drop. A shot triggers the reusable muzzle flash.
+2. **Step every enemy.** Perception, movement, attacks and poses run even during browsing. A hit calls `Player.damage`. The synchronous `hurt` event closes inventory, sets the damage flash and triggers shake and audio.
+3. **Place the camera.** `InventoryHolo.advance` samples the resulting open state. Its 150 ms fold drives `SceneManager.view` and the panel. Firing or casting during close cancels the fold before the camera ray is computed. Visibility culling follows camera placement.
+4. **Resolve interactions, then combat.** `Pickups.update` handles drops, boot contact, debris and collection. `Combat.update` refreshes live targets, projects the lasers and sweeps active projectiles. A Stasis hit changes the next enemy step.
+5. **Draw the current inventory and aim the visor.** `InventoryHolo.update` returns the selected cell centre in world space. `PlayerMesh.trackSlot` converts it to chest space and smooths the helmet rotation. The gaze never changes player yaw, pitch or the shot direction.
+6. **Resolve the encounter and render.** All enemies dead triggers `unlock` once. Death takes precedence over victory. Victory requires more than 1.1 seconds since unlocking, `z < exitZ(level) + 1.52` and `abs(x) < 1.76`. Clear input edges, apply the vignette and call `SceneManager.draw`. The flash fades after rendering.
 
-Run `bun test` for [inventory checks](../tests/Inventory.test.ts) and [supply generation checks](../tests/Supplies.test.ts). Use `bun run dev` for browser checks or `bun run preview` after building. Check the console while exercising the affected path.
+## Reset lifecycle
 
-- **Suit or UI** — inspect the title, open a submenu, start, aim, rotate, fire and reload. Check the spine after damage.
-- **Simulation** — shoot one green-latched case and stomp another. Check for one stationary drop each, then collect via E or proximity. Test both cast bindings and Q or Space for rotation. Confirm a five-second slowdown, sever a leg, stomp the crawler twice and check for exactly one drop.
-- **Inventory** — check camera and pointer lock with Tab, I and Escape. Move through all rows and columns and watch the helmet follow. Check readability beside walls and fire immediately after closing. Let an enemy attack through the grid. Use both packs and check gauges. Drop and recover a partial stack, reload across stacks, and test a full grid. Verify the panel closes and restarts with cursor zero, one Med Pack and 12 spare rounds.
-- **Lifecycle** — pause mid-Stasis and resume. Test restarts after death and victory. Confirm all generated cases return to their original positions with matching boxes and ray targets, no drops or active shots, two charges, 100 HP, 10 loaded rounds and 12 spare. Check normal enemy speed, limbs, pointer lock, camera and locked door.
+`Engine.stop` changes phase, clears input, releases pointer lock, suspends audio and shows the overlay. **Resume** skips the reset block. **Start Game** and **Restart** reuse the existing objects in the following order.
+
+| Owner | What a fresh run restores |
+| --- | --- |
+| Game state and Engine | Elapsed time, damage flash, unlock flag and `unlockedAt`. The engine sets `playing` after the reset block. |
+| Audio and graphics | Disconnect old one-shot effects, keep the hull drones, reset flash, recoil, shake and corridor doors. |
+| Combat | Hide sight and pulses, recycle plasma bolts and particles, clear debris. Enemy meshes restore detached joints later. |
+| Pickups | Restore every generated case, obstacle and ray target exactly once. Hide pooled drops and fragments. |
+| Player | Restore spawn, 100 HP, movement, aim, inspection and stomp state. Reset inventory before the weapon, then restore both Stasis cells. |
+| Inventory and cutter | Closed grid, cursor 0, 12 spare rounds, one Med Pack, cutter equipped and empty key slots. `inventoryReset` hides the panel and clears its fold and cache. The cutter starts horizontal with 10 loaded. |
+| Enemies | Restore visibility, spawn, hitboxes, joints, limb HP, normal time scale, AI, attack, crawl and loot state. |
+
+Keep new timers and pools with their owners. Creating new listeners in `play` or `reset` makes later runs process the same event more than once.
+
+## Change a feature
+
+### Inventory, items and controls
+
+- `Input.down` reads held keys. `pressed` reads an edge until `endFrame`. Tab or I toggles the grid. Browsing keeps phase `playing`, routes WASD or arrows to the cursor, and passes null input to the cutter. Reload and recharge continue. Escape dismisses the panel first. If the browser releases pointer lock, the next click retries it.
+- For a new pickup, start with `PickupKind` in LevelTypes, then update `itemTypes`, `pickupKinds`, stack rules, `Player.useItem`, the floor model, icon and description. Check explicit item branches before extending the union. The existing fallback in `useItem` refills Stasis.
+- Treat a pickup as one transaction. Top up ammo stacks to 18, then use an empty slot. If it cannot all fit, leave it on the floor. `denied` limits repeated buzzes. `dropSelected` checks clearance and preserves count. `manualOnly` prevents immediate recollection at the player's feet.
+- `Inventory.ammo` sums spare rounds. `requestReload` starts the timer and `takeAmmo` drains stacks on completion. Test dropping the final stack during a reload. Update the counter through `syncAmmo` after transfers.
+- For binding changes update [the public controls](../README.md#controls), `Overlay` and any affected hints inside `InventoryHolo.draw`.
+
+### Projection and suit
+
+`SceneManager.addSuit` assigns layer 1 **before** Engine attaches the hologram. The beam and glow share the suit layer. The panel stays on layer 0 so a short camera boom can hide the suit without hiding the grid. Keep `mounts.leftShoulder`, `rightShoulder`, `projector` and `grip` intact. On the chest lens, local +Y points along the projection and −Z faces out.
+
+The canvas and visor use the same `cellX` and `cellY` helpers. Increment `Inventory.revision` when cargo, equipment or key items change. Cursor, HP and visible Stasis fill also invalidate the texture. The shader animates scan lines independently. `Player.update` sends inspection weight to the arm and cutter poses, which lower the weapon and dim its screen.
+
+### Deck, collision and combat
+
+- Coordinates are metres, Y up, travel toward −Z. Level points are `[x, z]`. Pass a new `Level` from main.ts. The current twelve 4 m bays start at `entryZ = 4`, with `exitZ = -44`.
+- `generateSupplies` checks cargo ends against the aisle, ribs, occupied space, spawns and stomp approach. It rounds eligible sites times `supplyDensity`. Deck 07 gives 0, 4 or 8 cases at densities 0, 0.5 or 1. `supplyDrops` cycles in route order. Restart reuses the same sites.
+- Keep the first four `levelBounds` boxes as the perimeter. Steering treats later boxes as cargo. Movement and sight use boxes. Projectile sweeps use ray targets. Both `Combat.advance` and `Pickups.stomp` call `breakCase`, which removes the target and box in place before spawning loot once. Laser and Stasis traces leave cases intact.
+- `Combat` maps hitboxes to enemies once. Preserve `userData.part` values `head`, `torso`, `leftArm`, `rightArm`, `leftLeg` and `rightLeg`. `Combat.hit` attaches a severed joint to the scene. `EnemyMesh.reset` reparents it.
+- Stasis spends five seconds of unscaled game time. Only the affected part of each enemy step runs at 0.25×, including motion, attack and pose. A repeat hit refreshes the duration.
+
+## Verification
+
+From a fresh checkout run `bun install`. [package.json](../package.json) defines the commands, [tsconfig.json](../tsconfig.json) checks `src` with `strict` and `noUncheckedIndexedAccess`, and [vite.config.ts](../vite.config.ts) configures the production bundle.
+
+```sh
+bun test
+bun run typecheck
+bun run build
+```
+
+[Inventory.test.ts](../tests/Inventory.test.ts) covers loadout, wrapping, stacking, full-grid rejection, withdrawals and damage dismissal. [Supplies.test.ts](../tests/Supplies.test.ts) covers density, deterministic placement, clearances and blocked approaches. For rendering, sound and lifecycle changes, run `bun run dev` or `bun run preview` after building. Watch the browser console during the relevant checks.
+
+| Check | Expected result and visual reference |
+| --- | --- |
+| Start and pause | Check [menu depth](../docs/screenshots/briefing.jpg), controls, audio toggle and reduced motion. Start with pointer lock. Pause mid-Stasis, then resume with the same remaining time. |
+| Combat | Aim past cover, rotate with both keys, fire and reload. Test both Stasis bindings. Check the [tint](../docs/screenshots/stasis.jpg), slowdown, [crawl](../docs/screenshots/crawler.jpg) and a single loot drop after two stomps. |
+| Salvage | Shoot one [case](../docs/screenshots/supply-case.jpg) and stomp another. Check passage and sight through both spots. Collect one drop by proximity and one with E. |
+| Projection | Navigate all 12 slots. Check [helmet and gauges](../docs/screenshots/inventory.jpg), narrow views and wall clearance. Use both packs, drop and recover partial ammo, try a full grid and fire during close. Let an [approaching creature](../docs/screenshots/live-inventory.jpg) interrupt browsing. |
+| Lifecycle | Restart after [death](../docs/screenshots/signal-lost.jpg) and [victory](../docs/screenshots/deck-clear.jpg). Check the reset table, intact targets and boxes, normal enemy speed, no duplicate cues, no active shots and a locked door. |
+
+## Screenshots
+
+[docs/screenshots](../docs/screenshots/) holds documentation JPEGs. Keep them out of `src`, `public` and the runtime asset graph. Geometry, textures and audio are procedural. Reuse stable names when refreshing the same view. Link from the public README with `docs/screenshots/…` and from this file with `../docs/screenshots/…`. Check case-sensitive paths, alt text and current controls. Keep local capture scripts, machine paths and obsolete menu versions out of the repository.
