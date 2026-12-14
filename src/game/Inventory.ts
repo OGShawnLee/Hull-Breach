@@ -20,6 +20,7 @@ export class Inventory {
   readonly slots: (Item | null)[] = Array(columns * rows).fill(null)
   readonly weapons: (string | null)[] = ['Plasma Cutter', null, null, null]
   readonly keyItems: (string | null)[] = [null, null]
+  sector = 1
   cursor = 0
   open = false
   revision = 0
@@ -31,6 +32,7 @@ export class Inventory {
 
   reset() {
     this.open = false
+    this.sector = 1
     this.cursor = 0
     this.slots.fill(null)
     this.slots[0] = { type: 'plasma_ammo', count: 12 }

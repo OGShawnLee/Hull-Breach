@@ -10,7 +10,7 @@ const braceHalfWidth = 0.29
 /** Find a free end of each cargo stack, then distribute the requested count along the deck. */
 export function generateSupplies(level: Level): Supply[] {
   const density = Math.min(1, Math.max(0, level.supplyDensity))
-  if (!density) return []
+  if (!density) return level.bonusSupply ? [level.bonusSupply] : []
   const occupied = levelBounds(level)
   const spawns = [level.start, ...level.enemies.map((e) => e.at)]
   const sites: Crate[] = []
@@ -63,5 +63,6 @@ export function generateSupplies(level: Level): Supply[] {
       sites.slice(start, end).find((s) => !previous || s.center[0] * previous.center[0] < 0) ?? sites[start]!
     result.push({ ...site, drop: level.supplyDrops[i % level.supplyDrops.length]! })
   }
+  if (level.bonusSupply) result.push(level.bonusSupply)
   return result
 }

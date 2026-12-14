@@ -176,7 +176,7 @@ export class Player {
     const d = this.move.set(x, 0, z).applyQuaternion(this.mesh.root.quaternion)
     d.setLength(dt * (sprint ? 5.15 : aiming ? 1.65 : 2.92) * T.MathUtils.smoothstep(phase, 0.55, 1))
     for (const enemy of enemies) {
-      if (enemy.dead) continue
+      if (enemy.dead || enemy.dormant) continue
       const separation = this.position.distanceTo(enemy.position)
       if (separation < 0.79) {
         const normal = new T.Vector3().subVectors(this.position, enemy.position).normalize()

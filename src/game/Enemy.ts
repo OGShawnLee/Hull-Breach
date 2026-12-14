@@ -1,8 +1,8 @@
 import * as T from 'three'
 import type { EventBus } from '../core/EventBus'
 import { EnemyMesh, type Part } from '../graphics/meshes/EnemyMesh'
-import { clearance, slide } from '../physics/Collision'
-import type { Spawn } from '../world/LevelTypes'
+import { clearance, isPerimeter, slide } from '../physics/Collision'
+import { exitZ, type Room, type Spawn } from '../world/LevelTypes'
 import type { Player } from './Player'
 import { stasisDuration, stasisScale } from './Stasis'
 
@@ -13,6 +13,7 @@ export class Enemy {
   readonly position = this.mesh.root.position
   readonly severed = new Set<Part>()
   dead = false
+  dormant = true
   active = false
   stasisRemaining = 0
   private poseTime = 0
@@ -30,8 +31,12 @@ export class Enemy {
   private stagger = 0
   private readonly delta = new T.Vector3()
 
-  constructor(private readonly spawn: Spawn, private readonly bus: EventBus) {
+  constructor(private readonly spawn: Spawn, private readonly bus: EventBus, private readonly room: Room) {
     this.reset()
+  }
+
+  get roomId() {
+    return this.room.id
   }
 
   reset() {
@@ -65,6 +70,7 @@ export class Enemy {
 
   private die() {
     this.dead = true
+    this.bus.emit('eliminated')
     this.stasisRemaining = 0
     this.mesh.stasis(0)
     this.bus.emit('screech')
@@ -95,6 +101,7 @@ export class Enemy {
 
   update(elapsed: number, player: Player, boxes: readonly T.Box3[], others: Enemy[]) {
     // Only the portion of this frame inside the five-second window runs in slow motion.
+    if (this.dormant) return
     const slowed = Math.min(elapsed, this.stasisRemaining)
     const dt = slowed * stasisScale + (elapsed - slowed)
     if (slowed > 0) {
@@ -134,9 +141,26 @@ export class Enemy {
           this.bus.emit('screech')
         } else if (!close || distance > range - 0.21) {
           moving = true
+          // Head for the alcove mouth first when a side wall hides the target.
+          const { alcove, width, entryZ, bayLength } = this.room
+          if (alcove) {
+            const edge = width / 2 - 0.56
+            const inside = (x: number) => x * alcove.side > edge - 0.4
+            if (
+              inside(this.position.x) !== inside(player.position.x) &&
+              clearance(this.position, player.position, boxes) < distance - 0.01
+            ) {
+              d.set(
+                alcove.side * (edge - 0.68) - this.position.x,
+                0,
+                entryZ - (alcove.bay + 0.5) * bayLength - this.position.z
+              )
+            }
+          }
           d.normalize()
           // Deflect around the near corners of cargo when it blocks a pursuit.
-          for (let i = 4; i < boxes.length; i++) {
+          for (let i = 0; i < boxes.length; i++) {
+            if (isPerimeter(boxes[i]!)) continue
             const { min, max } = boxes[i]!
             const p = this.position,
               r = 0.38
@@ -158,7 +182,7 @@ export class Enemy {
           const speed = this.spawn.speed * (1 - this.crawl * 0.63) * (1 - this.stagger * 0.83)
           d.setLength(speed * dt)
           for (const other of others) {
-            if (other === this || other.dead) continue
+            if (other === this || other.dead || other.dormant) continue
             const sep = this.position.distanceTo(other.position)
             if (sep < 0.88)
               d.addScaledVector(
@@ -167,6 +191,12 @@ export class Enemy {
               )
           }
           slide(this.position, d, 0.32, boxes)
+          // A waiting enemy can attack through the open hatch, but must stay on its own side of the seal.
+          this.position.z = T.MathUtils.clamp(
+            this.position.z,
+            exitZ(this.room) + 0.49,
+            this.room.entryZ - 0.49
+          )
           this.stride += dt * (legLost ? 4 : 7.3)
         }
       }

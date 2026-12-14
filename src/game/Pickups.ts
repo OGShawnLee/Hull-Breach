@@ -21,13 +21,16 @@ function fragment(scene: T.Scene, i: number) {
     0.16
   )
   mesh.visible = false
-  return { mesh, velocity: new T.Vector3(), life: 0 }
+  return { mesh, velocity: new T.Vector3(), life: 0, roomId: 0 }
 }
 
-/** Each source drops once per run. Keep the same mesh, target array and bounds across restarts. */
+/** Cases belong to room kits. Reusable drops and fragments remain in the scene by room ID. */
 export class Pickups {
-  private readonly cases
-  private readonly drops: ReturnType<typeof pickup>[] = []
+  private readonly cases: { item: CorridorKit['supplies'][number]; bounds: T.Box3; corridor: CorridorKit }[] =
+    []
+  private activeId = 1
+  private boundary = 0
+  private readonly drops: (ReturnType<typeof pickup> & { roomId: number })[] = []
   private readonly debris: ReturnType<typeof fragment>[] = []
   private readonly forward = new T.Vector3()
   private readonly delta = new T.Vector3()
@@ -35,30 +38,53 @@ export class Pickups {
 
   constructor(
     private readonly scene: T.Scene,
-    private readonly corridor: CorridorKit,
     private readonly boxes: T.Box3[],
     private readonly enemies: Enemy[],
     private readonly bus: EventBus
-  ) {
-    this.cases = corridor.supplies.map((item) => ({ item, bounds: crateBounds(item.data) }))
-    this.reset()
+  ) {}
+
+  attach(corridor: CorridorKit) {
+    for (const item of corridor.supplies) {
+      const bounds = crateBounds(item.data)
+      this.cases.push({ item, bounds, corridor })
+      setObstacle(this.boxes, bounds, true)
+    }
+  }
+
+  activate(id: number, boundary: number) {
+    this.boundary = boundary
+    this.activeId = id
+  }
+
+  detach(corridor: CorridorKit) {
+    for (let i = this.cases.length - 1; i >= 0; i--) {
+      const entry = this.cases[i]!
+      if (entry.corridor !== corridor) continue
+      setObstacle(this.boxes, entry.bounds, false)
+      this.cases.splice(i, 1)
+    }
+    for (const drop of this.drops) if (drop.roomId === corridor.level.id) drop.root.visible = false
+    for (const piece of this.debris) if (piece.roomId === corridor.level.id) piece.mesh.visible = false
   }
 
   reset() {
-    for (const { item, bounds } of this.cases) {
-      this.corridor.setSupply(item, true)
-      setObstacle(this.boxes, bounds, true)
-    }
     for (const drop of this.drops) drop.root.visible = false
     for (const piece of this.debris) piece.mesh.visible = false
   }
 
-  private spawn(at: T.Vector3, kind: PickupKind, count = kind === 'plasma' ? 6 : 1, manualOnly = false) {
+  private spawn(
+    at: T.Vector3,
+    kind: PickupKind,
+    count = kind === 'plasma' ? 6 : 1,
+    manualOnly = false,
+    roomId = at.z < this.boundary ? this.activeId + 1 : this.activeId
+  ) {
     let drop = this.drops.find((d) => !d.root.visible && d.kind === kind)
     if (!drop) {
-      drop = pickup(this.scene, kind)
+      drop = { ...pickup(this.scene, kind), roomId }
       this.drops.push(drop)
     }
+    drop.roomId = roomId
     drop.age = 0
     drop.count = count
     drop.manualOnly = manualOnly
@@ -88,7 +114,7 @@ export class Pickups {
     }
   }
 
-  private shatter(at: T.Vector3) {
+  private shatter(at: T.Vector3, roomId: number) {
     this.bus.emit('shatter')
     for (let i = 0; i < 14; i++) {
       let piece = this.debris.find((d) => !d.mesh.visible)
@@ -98,6 +124,7 @@ export class Pickups {
       }
       const angle = i * 2.4
       piece.mesh.visible = true
+      piece.roomId = roomId
       piece.life = 0.58 + Math.random() * 0.26
       piece.velocity.set(1.64 * Math.cos(angle), 1.3 + Math.random() * 2.3, 1.64 * Math.sin(angle))
       piece.mesh.position.copy(at).addScaledVector(piece.velocity, 0.11)
@@ -129,22 +156,29 @@ export class Pickups {
     const supply = this.cases.find(({ item }) => item.target === target)
     if (!supply?.item.root.visible) return false
     const { item, bounds } = supply
-    this.corridor.setSupply(item, false)
+    supply.corridor.setSupply(item, false)
     setObstacle(this.boxes, bounds, false)
-    this.shatter(item.root.position)
-    this.spawn(item.root.position, item.data.drop)
+    const id = supply.corridor.level.id
+    this.shatter(item.root.position, id)
+    this.spawn(item.root.position, item.data.drop, undefined, false, id)
     return true
   }
 
   private stomp() {
     for (const { item } of this.cases) {
-      if (this.inReach(item.root.position)) this.breakCase(item.target)
+      if (
+        this.inReach(item.root.position) &&
+        clearance(this.foot, item.root.position, this.boxes) >=
+          this.foot.distanceTo(item.root.position) - 0.58
+      )
+        this.breakCase(item.target)
     }
     for (const enemy of this.enemies) {
+      if (enemy.dormant) continue
       const p = enemy.position
       if (!this.inReach(p) || clearance(this.foot, p, this.boxes) < this.foot.distanceTo(p) - 0.01) continue
       const kind = enemy.stomp()
-      if (kind) this.spawn(this.besideBody(enemy), kind)
+      if (kind) this.spawn(this.besideBody(enemy), kind, undefined, false, enemy.roomId)
     }
   }
 

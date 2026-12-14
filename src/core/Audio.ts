@@ -9,6 +9,25 @@ export class ShipAudio {
   private enabled = true
 
   constructor(bus: EventBus) {
+    bus.on('quarantine', () => {
+      for (const delay of [0, 0.64, 1.28]) {
+        this.tone(186, 310, 0.46, 0.17, 'sawtooth', delay)
+        this.tone(189, 314, 0.46, 0.14, 'triangle', delay)
+      }
+    })
+    bus.on('stress', () => {
+      this.tone(77, 32, 3.6, 0.34, 'triangle')
+      this.tone(92, 49, 2.9, 0.22, 'triangle', 0.26)
+      this.hiss(510, 1.48, 0.09)
+    })
+    bus.on('bulkhead', () => {
+      this.hiss(1400, 0.82, 0.23)
+      this.tone(54, 140, 0.76, 0.25, 'triangle')
+    })
+    bus.on('seal', () => {
+      this.hiss(470, 0.34, 0.25)
+      this.tone(115, 27, 0.52, 0.5, 'triangle')
+    })
     bus.on('holoOpen', () => {
       this.tone(204, 802, 0.39, 0.1, 'triangle')
       this.tone(103, 155, 0.85, 0.16)

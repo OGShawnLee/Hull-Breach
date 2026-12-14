@@ -1,16 +1,16 @@
-# Hullbreach v0.3 project map
+# Hullbreach v0.4 project map
 
-Use the [player guide](../README.md) for current behaviour, the [controls table](../README.md#controls) for bindings and the [roadmap](../ROADMAP.md) for future work. The playable build has one deck, one enemy type, a Plasma Cutter, Stasis, salvage and a real-time inventory. The extra weapon positions and two key slots are placeholders.
+Use the [player guide](../README.md) for current behaviour, the [controls table](../README.md#controls) for bindings and the [roadmap](../ROADMAP.md) for future work. The playable build has an endless seeded deck, one enemy type, a Plasma Cutter, Stasis, salvage and a real-time inventory. The extra weapon positions and two key slots are placeholders.
 
 [Find a file](#find-a-file) · [Frame order](#frame-order) · [Reset lifecycle](#reset-lifecycle) · [Change a feature](#change-a-feature) · [Verification](#verification) · [Screenshots](#screenshots)
 
 ## Find a file
 
-[The HTML shell](../index.html) provides `#game`. [main.ts](../src/main.ts) imports the stylesheet and passes `level01` to one [Engine](../src/core/Engine.ts). Its constructor wires the shared scene, player, enemies, collision boxes, systems, input, audio and overlay. Follow the owning method below before changing a caller.
+[The HTML shell](../index.html) provides `#game`. [main.ts](../src/main.ts) imports the stylesheet and passes `meridian` ship metadata to one [Engine](../src/core/Engine.ts). Its constructor wires the shared scene, player, enemies, collision boxes, systems, input, audio and overlay. Follow the owning method below before changing a caller.
 
 | Task | Start here | Follow through |
 | --- | --- | --- |
-| Start, pause, death or exit | [Engine.ts](../src/core/Engine.ts) · `play`, `stop`, `frame` | [GameState.ts](../src/game/GameState.ts) holds phase, elapsed time, damage flash and unlock state. |
+| Start, pause, death or replay | [Engine.ts](../src/core/Engine.ts) · `play`, `stop`, `frame` | [GameState.ts](../src/game/GameState.ts) holds phase, elapsed time, damage flash, seed, sectors cleared and enemies eliminated. |
 | Bindings and pointer lock | [Input.ts](../src/core/Input.ts) · `down`, `pressed`, `endFrame` | [Player.ts](../src/game/Player.ts) routes actions. Check both gameplay and browsing. |
 | Movement, health and focused light | [Player.ts](../src/game/Player.ts) · `Player.update`, `damage`, `SuitLight` | [Collision.ts](../src/physics/Collision.ts) handles sliding and clearance. Rendering and enemy perception share the beam parameters. |
 | Inventory and reloads | [Inventory.ts](../src/game/Inventory.ts) · `add`, `takeSelected`, `takeAmmo` | [Weapon.ts](../src/game/Weapon.ts) owns the magazine and reload timer. [CutterMesh.ts](../src/graphics/meshes/CutterMesh.ts) draws the counter. |
@@ -18,7 +18,9 @@ Use the [player guide](../README.md) for current behaviour, the [controls table]
 | Camera, fog, lights and resolution | [SceneManager.ts](../src/graphics/SceneManager.ts) · `view`, `muzzleFlash`, `pace`, `draw` | Reuse the flash light. Reduced motion suppresses recoil and shake in the camera. The hand still animates. |
 | Laser, impacts and severing | [Combat.ts](../src/game/Combat.ts) · `emit`, `trace`, `advance`, `hit` | [Enemy.ts](../src/game/Enemy.ts) decides damage, pursuit, crawling and death. [EnemyMesh.ts](../src/graphics/meshes/EnemyMesh.ts) owns joints and hitboxes. |
 | Stasis timing and effects | [Stasis.ts](../src/game/Stasis.ts) · `Stasis`, `StasisBolt` | `Combat.advanceStasis` resolves travel. `Enemy.freeze` starts the timer. `EnemyMesh.stasis` controls tint and particles. |
-| Deck layout, exit or spawns | [Level01.ts](../src/world/Level01.ts) · [LevelTypes.ts](../src/world/LevelTypes.ts) | [CorridorKit.ts](../src/graphics/meshes/CorridorKit.ts) builds bays, cargo, signs, door motion and ray targets. |
+| Sector layout or seed | [ShipGenerator.ts](../src/world/ShipGenerator.ts) · `next` | [LevelTypes.ts](../src/world/LevelTypes.ts) declares `Room`, `Ship`, `socket` and labels. [RoomTemplates.ts](../src/world/RoomTemplates.ts) produces dimensions, cover and alcoves. |
+| Pacing or encounter balance | [Director.ts](../src/world/Director.ts) · `next` | Pressure, threat selection and recovery cadence feed spawn, speed and supply decisions in the generator. |
+| Sector transitions and teardown | [WorldStream.ts](../src/world/WorldStream.ts) · `load`, `enter`, `resolve`, `unload` | [CorridorKit.ts](../src/graphics/meshes/CorridorKit.ts) assembles geometry and targets. [Bulkhead.ts](../src/graphics/meshes/Bulkhead.ts) owns signage, strips and sliding leaves. |
 | Case placement, stomp, loot or drops | [Supplies.ts](../src/world/Supplies.ts) · [Pickups.ts](../src/game/Pickups.ts) | [SupplyMesh.ts](../src/graphics/meshes/SupplyMesh.ts) builds the case, ray target and floor models. |
 | Shared geometry and textures | [Materials.ts](../src/graphics/Materials.ts) · `alloy`, `canvasMap`, `batch` | Batch rigid pieces only. Keep moving joints, detachable parts and changing displays separate. |
 | Cues and subscriptions | [EventBus.ts](../src/core/EventBus.ts) · `Events`, `on`, `emit` | [Audio.ts](../src/core/Audio.ts) synthesises tones and filtered noise. Subscribe once in constructors. |
@@ -26,16 +28,16 @@ Use the [player guide](../README.md) for current behaviour, the [controls table]
 
 ## Frame order
 
-[Engine.frame](../src/core/Engine.ts) clamps the step to 0–50 ms. Inactive phases update the overlay. The title also runs `PlayerMesh.idle`, camera placement and scene drawing. Paused, dead and won phases return before advancing the scene.
+[Engine.frame](../src/core/Engine.ts) clamps the step to 0–50 ms. Inactive phases update the overlay. The title also runs `PlayerMesh.idle`, camera placement and scene drawing. Paused and dead phases return before advancing the scene.
 
 During `playing`, preserve this order.
 
 1. **Read input and pose the player.** `SceneManager.pace` samples frame time. Advance the game clock and decay the damage flash. `Player.update` handles inventory input, Stasis, stomp contact, movement, light, weapon and poses. It returns `Actions` for fire, Stasis, stomp, collect and drop. A shot triggers the reusable muzzle flash.
-2. **Step every enemy.** Perception, movement, attacks and poses run even during browsing. A hit calls `Player.damage`. The synchronous `hurt` event closes inventory, sets the damage flash and triggers shake and audio.
+2. **Step every enemy.** Dormant enemies return immediately. Perception, movement, attacks and poses run even during browsing. A hit calls `Player.damage`. The synchronous `hurt` event closes inventory, sets the damage flash and triggers shake and audio.
 3. **Place the camera.** `InventoryHolo.advance` samples the resulting open state. Its 150 ms fold drives `SceneManager.view` and the panel. Firing or casting during close cancels the fold before the camera ray is computed. Visibility culling follows camera placement.
 4. **Resolve interactions, then combat.** `Pickups.update` handles drops, boot contact, debris and collection. `Combat.update` refreshes live targets, projects the lasers and sweeps active projectiles. A Stasis hit changes the next enemy step.
 5. **Draw the current inventory and aim the visor.** `InventoryHolo.update` returns the selected cell centre in world space. `PlayerMesh.trackSlot` converts it to chest space and smooths the helmet rotation. The gaze never changes player yaw, pitch or the shot direction.
-6. **Resolve the encounter and render.** All enemies dead triggers `unlock` once. Death takes precedence over victory. Victory requires more than 1.1 seconds since unlocking, `z < exitZ(level) + 1.52` and `abs(x) < 1.76`. Clear input edges, apply the vignette and call `SceneManager.draw`. The flash fades after rendering.
+6. **Resolve the encounter and render.** Death takes priority. Otherwise `WorldStream.resolve` advances hidden construction, releases a cleared quarantine, updates the bulkhead and handles sector transfer. Clear input edges, apply the vignette and call `SceneManager.draw`. The flash fades after rendering.
 
 ## Reset lifecycle
 
@@ -43,13 +45,13 @@ During `playing`, preserve this order.
 
 | Owner | What a fresh run restores |
 | --- | --- |
-| Game state and Engine | Elapsed time, damage flash, unlock flag and `unlockedAt`. The engine sets `playing` after the reset block. |
-| Audio and graphics | Disconnect old one-shot effects, keep the hull drones, reset flash, recoil, shake and corridor doors. |
+| Game state and Engine | Reset elapsed time, damage flash and counters. Roll a 32-bit seed. A decimal `?seed=` overrides only the first start after loading the page. The engine sets `playing` after the reset block. |
+| Audio and graphics | Disconnect old one-shot effects, keep the hull drones, reset flash, recoil, and shake. |
 | Combat | Hide sight and pulses, recycle plasma bolts and particles, clear debris. Enemy meshes restore detached joints later. |
-| Pickups | Restore every generated case, obstacle and ray target exactly once. Hide pooled drops and fragments. |
+| Pickups | Hide pooled drops and fragments. WorldStream replaces the case registrations below. |
 | Player | Restore spawn, 100 HP, movement, aim, inspection and stomp state. Reset inventory before the weapon, then restore both Stasis cells. |
-| Inventory and cutter | Closed grid, cursor 0, 12 spare rounds, one Med Pack, cutter equipped and empty key slots. `inventoryReset` hides the panel and clears its fold and cache. The cutter starts horizontal with 10 loaded. |
-| Enemies | Restore visibility, spawn, hitboxes, joints, limb HP, normal time scale, AI, attack, crawl and loot state. |
+| Inventory and cutter | Sector 01, closed grid, cursor 0, 12 spare rounds, one Med Pack, cutter equipped and empty key slots. `inventoryReset` hides the panel and clears its fold and cache. The cutter starts horizontal with 10 loaded. |
+| World and enemies | `WorldStream.reset` unloads both rooms including detached joints, builds a fresh generator, loads sectors 01 and 02 and seals the entrance behind the origin. Only 01 starts awake. The title uses a separate dormant preview. |
 
 Keep new timers and pools with their owners. Creating new listeners in `play` or `reset` makes later runs process the same event more than once.
 
@@ -71,10 +73,13 @@ The canvas and visor use the same `cellX` and `cellY` helpers. Increment `Invent
 
 ### Deck, collision and combat
 
-- Coordinates are metres, Y up, travel toward −Z. Level points are `[x, z]`. Pass a new `Level` from main.ts. The current twelve 4 m bays start at `entryZ = 4`, with `exitZ = -44`.
-- `generateSupplies` checks cargo ends against the aisle, ribs, occupied space, spawns and stomp approach. It rounds eligible sites times `supplyDensity`. Deck 07 gives 0, 4 or 8 cases at densities 0, 0.5 or 1. `supplyDrops` cycles in route order. Restart reuses the same sites.
-- Keep the first four `levelBounds` boxes as the perimeter. Steering treats later boxes as cargo. Movement and sight use boxes. Projectile sweeps use ray targets. Both `Combat.advance` and `Pickups.stomp` call `breakCase`, which removes the target and box in place before spawning loot once. Laser and Stasis traces leave cases intact.
-- `Combat` maps hitboxes to enemies once. Preserve `userData.part` values `head`, `torso`, `leftArm`, `rightArm`, `leftLeg` and `rightLeg`. `Combat.hit` attaches a severed joint to the scene. `EnemyMesh.reset` reparents it.
+- Coordinates are metres, Y up, travel toward −Z. Points are `[x, z]`. The first socket is at Z = 4, spawn at the origin. Each subsequent `entryZ` equals the previous `exitZ(room)`. Change the common aperture in `socket`. Rooms own their own jamb widths. The old [Level01.ts](../src/world/Level01.ts) remains a fixture for supply tests.
+- Keep generation independent of render timing. Use the seeded random stream in `ShipGenerator` for gameplay, including mirror, bay count, cover jitter, ambusher location and supply drops. Start in engineering. Each group of five draws all five templates and avoids repeats across groups. `Director` allows at most two consecutive high-intensity rooms and four sectors between rests.
+- `generateSupplies` checks the aisle, ribs, spawns, occupied space and stomp clearance. Density sets the fraction of eligible sites. The maintenance alcove may add a bonus case. `Pickups.attach` registers intact cases, `breakCase` removes each target and box once, and `detach` retires cases and pooled objects by owner. Laser and Stasis traces leave cases intact.
+- `roomBounds` creates perimeter, cargo, rear seal and moving leaf AABBs. `isPerimeter` classifies by identity, independent of array order. Keep `levelBounds` for rectangular placement checks. Movement, sight and camera clearance use boxes. Shots use the registered mesh arrays. Drive leaf positions and `slideDoor` with the same progress.
+- `WorldStream` owns stable collision and enemy arrays, Combat and Pickups. Two loaded rooms share the scene. The next room has bounds, cases and dormant enemies immediately. `CorridorKit.prepare` assembles its rigid scenery one piece per playing frame. Reveal finishes any pending work before registering the target array and waking the room. Only quarantine requires every enemy in the active room dead. The E input doubles as manual collection. Proximity also opens a cyan hatch.
+- After the player moves 2.55 m through a fully open hatch, the camera has cleared the old wall. Unload the old room, promote its neighbour, bump `sectorsCleared`, `Inventory.sector` and `revision`, seal the rear and load the new neighbour. `eliminated` counts kills separately. `SceneManager.draw` shares three fixed point lights across visible rooms, selects fog and ambient levels, and repositions dust and sparks.
+- `Combat.register` and `unregister` own all six `userData.part` mappings. Preserve `head`, `torso`, `leftArm`, `rightArm`, `leftLeg` and `rightLeg`. `Combat.hit` attaches a severed joint to the scene. Unregister removes pending tumbles and calls `Enemy.reset` to reparent joints even after their timers expire. Remove surface lists and AABBs by identity before `disposeTree` frees per-room geometry, materials, instanced attributes and maps. Mark reusable module assets with `shared`. Keep caches independent of sector ID.
 - Stasis spends five seconds of unscaled game time. Only the affected part of each enemy step runs at 0.25×, including motion, attack and pose. A repeat hit refreshes the duration.
 
 ## Verification
@@ -87,7 +92,7 @@ bun run typecheck
 bun run build
 ```
 
-[Inventory.test.ts](../tests/Inventory.test.ts) covers loadout, wrapping, stacking, full-grid rejection, withdrawals and damage dismissal. [Supplies.test.ts](../tests/Supplies.test.ts) covers density, deterministic placement, clearances and blocked approaches. For rendering, sound and lifecycle changes, run `bun run dev` or `bun run preview` after building. Watch the browser console during the relevant checks.
+[Inventory.test.ts](../tests/Inventory.test.ts) covers loadout, wrapping, stacking, full-grid rejection, withdrawals and damage dismissal. [Supplies.test.ts](../tests/Supplies.test.ts) covers density, deterministic placement, clearances and blocked approaches. [ShipGenerator.test.ts](../tests/ShipGenerator.test.ts) checks seed replay, socket continuity, spawns, pacing, doorway clearance and both alcove orientations. For rendering, sound and lifecycle changes, run `bun run dev` or `bun run preview` after building. Watch the browser console during the relevant checks.
 
 | Check | Expected result and visual reference |
 | --- | --- |
@@ -95,7 +100,8 @@ bun run build
 | Combat | Aim past cover, rotate with both keys, fire and reload. Test both Stasis bindings. Check the [tint](../docs/screenshots/stasis.jpg), slowdown, [crawl](../docs/screenshots/crawler.jpg) and a single loot drop after two stomps. |
 | Salvage | Shoot one [case](../docs/screenshots/supply-case.jpg) and stomp another. Check passage and sight through both spots. Collect one drop by proximity and one with E. |
 | Projection | Navigate all 12 slots. Check [helmet and gauges](../docs/screenshots/inventory.jpg), narrow views and wall clearance. Use both packs, drop and recover partial ammo, try a full grid and fire during close. Let an [approaching creature](../docs/screenshots/live-inventory.jpg) interrupt browsing. |
-| Lifecycle | Restart after [death](../docs/screenshots/signal-lost.jpg) and [victory](../docs/screenshots/deck-clear.jpg). Check the reset table, intact targets and boxes, normal enemy speed, no duplicate cues, no active shots and a locked door. |
+| Stream | Load `?seed=8`. Cross engineering, quarantined cargo, blacked-out med ward, quiet maintenance and a stressed reactor. Confirm five seals, the SUIT counter, a blocked amber exit until the last kill, a reachable left alcove and dormant enemies behind closed doors. |
+| Lifecycle | Restart after [death](../docs/screenshots/signal-lost.jpg). Check the reset table, clean hitbox and ray registries, no old limbs, intact cases and a new seed. Compare renderer geometry, texture and program counts at similar camera positions over repeated room cycles. |
 
 ## Screenshots
 

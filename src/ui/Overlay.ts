@@ -1,6 +1,6 @@
-import type { Phase } from '../game/GameState'
+import type { Phase, GameState } from '../game/GameState'
 import { randomSource, shipMark } from '../graphics/Materials'
-import type { Level } from '../world/LevelTypes'
+import type { Ship } from '../world/LevelTypes'
 
 const icon = (path: string) =>
   `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">${path}</svg>`
@@ -13,7 +13,7 @@ const controls = [
   ['Q / Space', 'Rotate barrel'],
   ['C / MMB', 'Cast Stasis while aiming'],
   ['F', 'Stomp crate or downed enemy'],
-  ['E', 'Collect nearby supply'],
+  ['E', 'Collect supply / open bulkhead'],
   ['Tab / I', 'Open RIG Inventory'],
   ['R', 'Reload'],
   ['Esc', 'Pause'],
@@ -84,7 +84,7 @@ export class Overlay {
   private readonly menu: HTMLElement
   private readonly guide: HTMLElement
 
-  constructor(host: HTMLElement, level: Level, onPlay: () => void, onSound: (enabled: boolean) => void) {
+  constructor(host: HTMLElement, level: Ship, onPlay: () => void, onSound: (enabled: boolean) => void) {
     this.vignette.className = 'vignette'
     this.vignette.innerHTML = '<div></div>'
     this.el.innerHTML = `
@@ -95,7 +95,12 @@ export class Overlay {
       </header>
       <div class="stage"><div class="menu">
         <canvas id="title" width="1930" height="1045" aria-label="Hullbreach" role="img"></canvas>
-        <h1></h1><p class="summary"></p>
+        <h1></h1>
+        <dl class="summary">
+          <div><dt>Sectors cleared</dt><dd></dd></div>
+          <div><dt>Enemies eliminated</dt><dd></dd></div>
+          <div><dt>Run seed</dt><dd></dd></div>
+        </dl>
         <nav class="panel" aria-label="Main menu"><button id="play">${icon(
           '<path fill="currentColor" stroke="none" d="M5 3 21 12 5 21Z"/>'
         )}<span>START GAME</span><i></i></button>
@@ -113,10 +118,8 @@ export class Overlay {
         <p>WASD or arrows to navigate. Enter or Space to use. X to drop. Tab, I or Esc to close. Enemies keep moving.</p>
         </div>
         <div class="brief">
-          <h3>Deck ${level.deck} &nbsp; / &nbsp; Cargo passage</h3>
-          <p>The exit is sealed. Clear the passage of all ${
-            level.enemies.length
-          } creatures, then reach the airlock at the far end.</p>
+          <h3>Deck ${level.deck} &nbsp; / &nbsp; Sector transit</h3>
+          <p>Push through as many sectors as you can. Approach a cyan door or press E to open it. Amber means quarantine. Kill every creature in the sector to release the lock. Doors seal behind you.</p>
           <h3>Light discipline</h3>
           <p>The wide beam lights your path. Hold right mouse for a longer view. Creatures will follow the focused beam back to you.</p>
           <h3>Cut the limbs</h3>
@@ -126,7 +129,7 @@ export class Overlay {
         </div>
         <button id="back">${icon('<path d="M20 12H4m7-7-7 7 7 7"/>')} BACK <kbd>ESC</kbd></button>
       </article></div>
-      <footer><span>V 0.3</span><span>${icon(
+      <footer><span>V 0.4</span><span>${icon(
         '<path d="M3 16v-5a9 9 0 0 1 18 0v5M3 13h4v8H5a2 2 0 0 1-2-2zM21 13h-4v8h2a2 2 0 0 0 2-2z"/>'
       )} HEADPHONES RECOMMENDED</span></footer>`
     host.append(this.vignette, this.el)
@@ -200,7 +203,7 @@ export class Overlay {
     }
   }
 
-  show(phase: Phase) {
+  show(phase: Phase, stats?: GameState) {
     this.el.hidden = phase === 'playing'
     if (this.el.hidden) return
     this.navigate('main', false)
@@ -208,15 +211,15 @@ export class Overlay {
     this.menu.querySelector('canvas')!.hidden = !title
     const headline = this.menu.querySelector('h1')!
     headline.hidden = title
-    headline.textContent = phase === 'paused' ? 'PAUSED' : phase === 'won' ? 'DECK CLEAR' : 'SIGNAL LOST'
-    const summary = this.menu.querySelector('p')!
+    headline.textContent = phase === 'paused' ? 'PAUSED' : 'SIGNAL LOST'
+    const summary = this.menu.querySelector<HTMLElement>('.summary')!
     summary.hidden = title
-    summary.textContent =
-      phase === 'won'
-        ? 'Airlock reached. Containment restored.'
-        : phase === 'dead'
-        ? 'Life signs lost. Target the arms and legs.'
-        : 'Eliminate all creatures and reach the airlock.'
+    if (stats) {
+      const [sectors, kills, seed] = summary.querySelectorAll('dd')
+      sectors!.textContent = String(stats.sectorsCleared).padStart(2, '0')
+      kills!.textContent = String(stats.enemiesEliminated).padStart(2, '0')
+      seed!.textContent = String(stats.seed)
+    }
     this.play.querySelector('span')!.textContent = title
       ? 'START GAME'
       : phase === 'paused'

@@ -1,5 +1,5 @@
 import './ui/style.css'
 import { Engine } from './core/Engine'
-import { level01 } from './world/Level01'
+import { meridian } from './world/LevelTypes'
 
-new Engine(document.getElementById('game')!, level01)
+new Engine(document.getElementById('game')!, meridian)

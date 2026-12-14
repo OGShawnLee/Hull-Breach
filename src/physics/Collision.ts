@@ -1,5 +1,5 @@
 import { Box3, Mesh, Ray, Matrix4, Vector3 } from 'three'
-import { exitZ, type Crate, type Level } from '../world/LevelTypes'
+import { exitZ, socket, type Room, type Crate, type Level } from '../world/LevelTypes'
 
 const ray = new Ray()
 const contact = new Vector3()
@@ -48,6 +48,7 @@ export function slide(p: Vector3, delta: Vector3, radius: number, boxes: readonl
     if (!delta[axis]) continue
     p[axis] += delta[axis]
     for (const { min, max } of boxes) {
+      if (min.y >= p.y + 1.9) continue
       if (p.x <= min.x - radius || p.x >= max.x + radius || p.z <= min.z - radius || p.z >= max.z + radius)
         continue
       p[axis] = delta[axis] > 0 ? min[axis] - radius : max[axis] + radius
@@ -71,9 +72,13 @@ export function crateBounds({ center: [x, z], size: [w, h, d] }: Crate) {
   return new Box3(new Vector3(x - w / 2, 0, z - d / 2), new Vector3(x + w / 2, h, z + d / 2))
 }
 
-/** Mutable cargo is registered by identity, after the four perimeter boxes. */
+const perimeter = new WeakSet<Box3>()
+export function isPerimeter(box: Box3) {
+  return perimeter.has(box)
+}
+/** Mutable cargo is registered by identity. Walls and moving door leaves are never cargo. */
 export function setObstacle(boxes: Box3[], box: Box3, solid: boolean) {
-  const index = boxes.indexOf(box, 4)
+  const index = boxes.indexOf(box)
   if (solid && index === -1) boxes.push(box)
   if (!solid && index !== -1) boxes.splice(index, 1)
 }
@@ -88,6 +93,56 @@ export function levelBounds(level: Level) {
     new Box3(new Vector3(-width, 0, entryZ - 0.35), new Vector3(width, height, entryZ + 1)),
     new Box3(new Vector3(-width, 0, end - 1), new Vector3(width, height, end + 0.35)),
   ]
+  for (const box of bounds) perimeter.add(box)
   for (const crate of level.crates) bounds.push(crateBounds(crate))
   return bounds
+}
+
+/** Each room owns its exit jambs. Only the current room needs a solid rear seal. */
+export function roomBounds(room: Room) {
+  const { width, height, entryZ, alcove, bayLength } = room
+  const end = exitZ(room),
+    side = width / 2 - 0.56
+  const bounds: Box3[] = []
+  function wall(left: number, right: number, far: number, near: number) {
+    const b = new Box3(new Vector3(left, 0, far), new Vector3(right, height, near))
+    bounds.push(b)
+    perimeter.add(b)
+    return b
+  }
+  for (const s of [-1, 1]) {
+    const edge = (x: number, z1: number, z2: number) => wall(s < 0 ? -x - 1 : x, s < 0 ? -x : x + 1, z1, z2)
+    if (alcove && s === alcove.side) {
+      const near = entryZ - alcove.bay * bayLength,
+        far = near - bayLength
+      edge(side, near, entryZ)
+      edge(side, end, far)
+      edge(side + alcove.depth, far, near)
+      const l = s < 0 ? -side - alcove.depth : side
+      for (const z of [near, far]) wall(l, l + alcove.depth, z - 0.13, z + 0.13)
+    } else edge(side, end, entryZ)
+    const inner = socket.halfWidth
+    // Each side of the connection closes the gap up to its own wall width.
+    for (const z of [end, entryZ])
+      wall(s < 0 ? -width : inner, s < 0 ? -inner : width, z - socket.thickness / 2, z + socket.thickness / 2)
+  }
+  // The lintel limits steep camera rays while leaving the floor path clear.
+  for (const z of [end, entryZ])
+    wall(-socket.halfWidth, socket.halfWidth, z - socket.thickness / 2, z + socket.thickness / 2).min.y =
+      socket.height
+  const leaves = [-1, 1].map(() => wall(0, 0, end - 0.14, end + 0.14))
+  function slideDoor(open: number) {
+    const half = socket.halfWidth
+    leaves.forEach((b, i) => {
+      const left = i ? open * half : -(open + 1) * half
+      b.min.x = left
+      b.max.x = left + half
+      b.max.y = socket.height
+    })
+  }
+  slideDoor(0)
+  const back = new Box3(new Vector3(-width, 0, entryZ - 0.17), new Vector3(width, height, entryZ + 0.16))
+  perimeter.add(back)
+  for (const crate of room.crates) bounds.push(crateBounds(crate))
+  return { bounds, back, slideDoor }
 }

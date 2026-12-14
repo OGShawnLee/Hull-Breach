@@ -1,5 +1,6 @@
 import type { Level } from './LevelTypes'
 
+/** Fixed v0.3 deck kept as a supply-placement regression fixture. */
 export const level01: Level = {
   ship: 'ASV MERIDIAN',
   deck: '07',

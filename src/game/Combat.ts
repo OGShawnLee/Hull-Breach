@@ -90,20 +90,46 @@ export class Combat {
   private readonly live: T.Object3D[] = []
   private readonly intersections: T.Intersection[] = []
 
+  private readonly surfaces = new Set<T.Object3D[]>()
+
   constructor(
     private readonly scene: T.Scene,
     private readonly camera: T.Camera,
-    private readonly surfaces: T.Object3D[],
-    enemies: Enemy[],
     private readonly pickups: Pickups,
     private readonly bus: EventBus
   ) {
     this.sight = [laser(scene), laser(scene), laser(scene)]
-    for (const enemy of enemies) for (const hitbox of enemy.mesh.hitboxes) this.targets.set(hitbox, enemy)
+
     this.sight.forEach((s) => (s.root.visible = false))
   }
 
+  registerSurfaces(targets: T.Object3D[]) {
+    this.surfaces.add(targets)
+  }
+
+  unregisterSurfaces(targets: T.Object3D[]) {
+    this.surfaces.delete(targets)
+    this.intersections.length = 0
+  }
+
+  register(enemy: Enemy) {
+    for (const hitbox of enemy.mesh.hitboxes) this.targets.set(hitbox, enemy)
+  }
+
+  unregister(enemy: Enemy) {
+    for (const hitbox of enemy.mesh.hitboxes) this.targets.delete(hitbox)
+    this.live.length = this.intersections.length = 0
+    // Detached joints outlive their tumble timer. Reparent all of them before disposal.
+    const joints = Object.values(enemy.mesh.joints)
+    for (let i = this.debris.length - 1; i >= 0; i--) {
+      const piece = this.debris[i]!
+      if (piece.limb && joints.some((j) => j === piece.obj)) this.debris.splice(i, 1)
+    }
+    enemy.reset()
+  }
+
   reset() {
+    this.live.length = this.intersections.length = 0
     this.sight.forEach((s) => (s.root.visible = false))
     for (const b of this.bolts) this.recycle(b)
     this.bolts.length = 0
@@ -130,8 +156,9 @@ export class Combat {
   }
 
   private trace(from: T.Vector3, dir: T.Vector3, far = rayLimit) {
-    const hit = this.cast(from, dir, this.live, far)
-    return this.cast(from, dir, this.surfaces, hit?.distance ?? far) ?? hit
+    let hit = this.cast(from, dir, this.live, far)
+    for (const surfaces of this.surfaces) hit = this.cast(from, dir, surfaces, hit?.distance ?? far) ?? hit
+    return hit
   }
 
   private emit(shot: Shot, { fire, stasis }: Actions, show: boolean) {
@@ -263,7 +290,7 @@ export class Combat {
   update(dt: number, player: Player, actions: Actions) {
     this.live.length = 0
     for (const [obj, enemy] of this.targets) {
-      if (!enemy.dead && !enemy.severed.has(obj.userData.part)) this.live.push(obj)
+      if (!enemy.dormant && !enemy.dead && !enemy.severed.has(obj.userData.part)) this.live.push(obj)
     }
     const show = player.aim > 0.42
     this.sight.forEach((s) => (s.root.visible = show))

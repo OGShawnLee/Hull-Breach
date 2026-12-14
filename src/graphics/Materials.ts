@@ -1,5 +1,4 @@
 import * as T from 'three'
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import type { PickupKind } from '../world/LevelTypes'
 
 export const iron = 0x515554,
@@ -11,9 +10,35 @@ export const cyan = 0x80e4d3,
 export const up = new T.Vector3(0, 1, 0)
 export const supplyColors: Record<PickupKind, number> = { plasma: 0xffb25a, med: 0x97ffb6, stasis: 0x66eaff }
 export const shipMark = 'M0 32 17 2h8L8 32zM13 32l14-25 4 7-10 18zM26 32l7-13 7 13z'
-const cube = new T.BoxGeometry()
-const sphere = new T.IcosahedronGeometry(1, 0)
-const plane = new T.PlaneGeometry()
+// Cache entries and module-level assets outlive streamed scenes.
+const sharedResources = new WeakSet<object>()
+export function shared<T extends object>(resource: T): T {
+  sharedResources.add(resource)
+  return resource
+}
+
+export function disposeTree(root: T.Object3D) {
+  root.removeFromParent()
+  const owned = new Set<T.Material | T.BufferGeometry | T.Texture>()
+  root.traverse((node) => {
+    if (node instanceof T.InstancedMesh) node.dispose()
+    if (node instanceof T.Mesh || node instanceof T.Points) owned.add(node.geometry)
+    if (node instanceof T.Mesh || node instanceof T.Points || node instanceof T.Sprite) {
+      for (const mat of Array.isArray(node.material) ? node.material : [node.material]) {
+        if (!sharedResources.has(mat)) {
+          owned.add(mat)
+          if (mat.map) owned.add(mat.map)
+        }
+      }
+    }
+  })
+  for (const asset of owned) if (!sharedResources.has(asset)) asset.dispose()
+  root.clear()
+}
+
+const cube = shared(new T.BoxGeometry())
+const sphere = shared(new T.IcosahedronGeometry(1, 0))
+const plane = shared(new T.PlaneGeometry())
 const alloys = new Map<number, T.MeshPhongMaterial>()
 const paints = new Map<number, T.MeshBasicMaterial>()
 type Finish = number | T.Material
@@ -82,12 +107,12 @@ export function alloy(color: number) {
         map: wear,
       })
     )
-  return alloys.get(color)!
+  return shared(alloys.get(color)!)
 }
 
 export function light(color: number) {
   if (!paints.has(color)) paints.set(color, new T.MeshBasicMaterial({ color }))
-  return paints.get(color)!
+  return shared(paints.get(color)!)
 }
 
 export function group(parent: T.Object3D, x = 0, y = 0, z = 0) {
@@ -191,7 +216,7 @@ export function plate(
       }).center()
     )
   }
-  return part(parent, plates.get(cut)!, finish, x, y, z, w, h, d)
+  return part(parent, shared(plates.get(cut)!), finish, x, y, z, w, h, d)
 }
 
 const rods = new Map<number, T.CylinderGeometry>()
@@ -208,7 +233,7 @@ export function rod(
 ) {
   const key = sides * 1000 + ratio
   if (!rods.has(key)) rods.set(key, new T.CylinderGeometry(ratio, 1, 1, sides))
-  return part(parent, rods.get(key)!, finish, x, y, z, radius, height, radius)
+  return part(parent, shared(rods.get(key)!), finish, x, y, z, radius, height, radius)
 }
 
 export function link(
@@ -306,37 +331,66 @@ const batchMat = new T.MeshPhongMaterial({
 })
 const batchLit = new T.MeshBasicMaterial({ vertexColors: true })
 
-/** Bake rigid assemblies in local space. Keep articulated joints and effects separate. */
+for (const asset of [batchMat, batchLit, wear, haze]) shared(asset)
+
+/** Flatten into a single set of buffers per finish. Expanding indexed vertices
+ * here avoids cloning and transforming hundreds of temporary geometries per bay. */
 export function batch(root: T.Group, shade?: (position: T.Vector3, color: T.Color) => void) {
   root.updateWorldMatrix(true, true)
   const inverse = root.matrixWorld.clone().invert()
-  const sets: T.BufferGeometry[][] = [[], []]
-  const children: T.Mesh[] = []
-  const p = new T.Vector3(),
-    col = new T.Color()
+  const sets: T.Mesh[][] = [[], []]
   root.traverse((obj) => {
     if (!(obj instanceof T.Mesh) || obj.userData.dynamic) return
     const mat = obj.material
     if (mat.transparent || mat.vertexColors || (mat.map && mat.map !== wear)) return
-    const lit = mat instanceof T.MeshBasicMaterial
-    const geo = obj.geometry.index ? obj.geometry.toNonIndexed() : obj.geometry.clone()
-    geo.applyMatrix4(new T.Matrix4().multiplyMatrices(inverse, obj.matrixWorld))
-    const pos = geo.getAttribute('position')
-    const colors = new Float32Array(pos.count * 3)
-    for (let i = 0; i < pos.count; i++) {
-      col.copy(mat.color)
-      if (!lit && shade) shade(p.fromBufferAttribute(pos, i), col)
-      col.toArray(colors, i * 3)
-    }
-    geo.setAttribute('color', new T.BufferAttribute(colors, 3))
-    sets[lit ? 1 : 0]!.push(geo)
-    children.push(obj)
+    sets[mat instanceof T.MeshBasicMaterial ? 1 : 0]!.push(obj)
   })
-  for (const obj of children) obj.removeFromParent()
-  sets.forEach((list, i) => {
+  const local = new T.Matrix4(),
+    normal = new T.Matrix3()
+  const p = new T.Vector3(),
+    col = new T.Color()
+  sets.forEach((list, lit) => {
     if (!list.length) return
-    const mesh = new T.Mesh(mergeGeometries(list), i ? batchLit : batchMat)
-    root.add(mesh)
-    list.forEach((g) => g.dispose())
+    const count = list.reduce(
+      (sum, { geometry }) => sum + (geometry.index?.count ?? geometry.getAttribute('position').count),
+      0
+    )
+    const positions = new Float32Array(count * 3)
+    const colors = new Float32Array(count * 3)
+    const normals = new Float32Array(count * 3)
+    const uvs = new Float32Array(count * 2)
+    let offset = 0
+    for (const obj of list) {
+      local.multiplyMatrices(inverse, obj.matrixWorld)
+      normal.getNormalMatrix(local)
+      const geo = obj.geometry
+      const pos = geo.getAttribute('position'),
+        n = geo.getAttribute('normal'),
+        uv = geo.getAttribute('uv')
+      const indices = geo.index?.array
+      const material = obj.material as T.MeshPhongMaterial | T.MeshBasicMaterial
+      const size = indices?.length ?? pos.count
+      for (let i = 0; i < size; i++, offset++) {
+        const v = indices ? indices[i]! : i
+        p.fromBufferAttribute(pos, v)
+          .applyMatrix4(local)
+          .toArray(positions, offset * 3)
+        col.copy(material.color)
+        if (!lit && shade) shade(p, col)
+        col.toArray(colors, offset * 3)
+        p.fromBufferAttribute(n, v)
+          .applyNormalMatrix(normal)
+          .toArray(normals, offset * 3)
+        uvs[offset * 2] = uv.getX(v)
+        uvs[offset * 2 + 1] = uv.getY(v)
+      }
+      obj.removeFromParent()
+    }
+    const merged = new T.BufferGeometry()
+    merged.setAttribute('position', new T.BufferAttribute(positions, 3))
+    merged.setAttribute('normal', new T.BufferAttribute(normals, 3))
+    merged.setAttribute('uv', new T.BufferAttribute(uvs, 2))
+    merged.setAttribute('color', new T.BufferAttribute(colors, 3))
+    root.add(new T.Mesh(merged, lit ? batchLit : batchMat))
   })
 }

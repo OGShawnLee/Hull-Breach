@@ -1,7 +1,6 @@
 import * as T from 'three'
-import { CorridorKit } from './meshes/CorridorKit'
+import type { WorldStream } from '../world/WorldStream'
 import { haze, randomSource } from './Materials'
-import type { Level } from '../world/LevelTypes'
 import type { SuitLight } from '../game/Player'
 import { clearance } from '../physics/Collision'
 import type { EventBus } from '../core/EventBus'
@@ -74,7 +73,12 @@ export class SceneManager {
   readonly renderer = new T.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' })
   readonly scene = new T.Scene()
   readonly camera = new T.PerspectiveCamera(60, 1, 0.038, 75)
-  readonly corridor: CorridorKit
+  private readonly lamps = Array.from({ length: 3 }, () => new T.PointLight(0xffffff, 0, 8, 1.7))
+  private readonly near = this.lamps.slice(0, 2)
+  private readonly ahead = this.lamps.slice(2)
+  private readonly sky = new T.HemisphereLight(0xb2c6c2, 0x736457, 0.108)
+  private readonly key = new T.DirectionalLight(0xa9c2bf, 0.21)
+  private readonly fog = new T.FogExp2(0x0b1213, 0.055)
   private readonly flash = new T.PointLight(0x94efe3, 0, 5)
   private readonly reduced = matchMedia('(prefers-reduced-motion: reduce)')
   private kick = 0
@@ -92,7 +96,7 @@ export class SceneManager {
   private adjusted = false
   private lastChange = 0
 
-  constructor(host: HTMLElement, level: Level, bus: EventBus) {
+  constructor(host: HTMLElement, bus: EventBus) {
     bus.on('sever', () => (this.shake = Math.max(this.shake, 0.56)))
     bus.on('hurt', () => (this.shake = 1))
     const renderer = this.renderer
@@ -107,23 +111,16 @@ export class SceneManager {
       this.adjusted = false
       this.sampleTime = this.stable = 0
       renderer.setSize(innerWidth, innerHeight)
-      if (this.corridor) renderer.render(this.scene, this.camera)
+      if (this.dust) renderer.render(this.scene, this.camera)
     }
     resize()
     window.addEventListener('resize', resize)
     this.scene.background = new T.Color(0x0b1213)
-    this.scene.fog = new T.FogExp2(0x0b1213, 0.055)
-    this.corridor = new CorridorKit(level)
-    const sky = new T.HemisphereLight(0xb2c6c2, 0x736457, 0.108)
-    const key = new T.DirectionalLight(0xa9c2bf, 0.21)
-    key.position.set(-4, 7, -6)
+    this.scene.fog = this.fog
+    this.key.position.set(-4, 7, -6)
     const rand = randomSource(99)
     const points = new T.BufferGeometry()
-    const specks = Array.from({ length: 1050 }, () => [
-      (rand() - 0.5) * level.width,
-      rand() * level.height,
-      -rand() * level.bays * level.bayLength + level.entryZ,
-    ])
+    const specks = Array.from({ length: 1050 }, () => [rand() - 0.5, rand(), -rand()])
     points.setAttribute('position', new T.Float32BufferAttribute(specks.flat(), 3))
     this.dust = new T.Points(
       points,
@@ -150,11 +147,10 @@ export class SceneManager {
     )
     this.sparks.frustumCulled = false
     this.sparks.geometry.setAttribute('position', new T.Float32BufferAttribute(new Float32Array(31 * 3), 3))
-    this.sparksOrigin.set(-level.width * 0.146, level.height - 0.72, level.entryZ - level.bayLength * 2.1)
     this.scene.add(
-      this.corridor.root,
-      sky,
-      key,
+      ...this.lamps,
+      this.sky,
+      this.key,
       this.torch.root,
       this.fill,
       this.rim,
@@ -179,7 +175,6 @@ export class SceneManager {
 
   reset() {
     this.kick = this.shake = this.flash.intensity = 0
-    this.corridor.reset()
   }
 
   /** Coarse resolution steps, with hysteresis to avoid frequent buffer reallocations. */
@@ -283,7 +278,7 @@ export class SceneManager {
         .sub(origin)
         .setLength(Math.max(0.02, length - 0.025))
         .add(origin)
-      if (length > 0.8) cam.layers.enable(suitLayer)
+      if (length > 1.04) cam.layers.enable(suitLayer)
       else cam.layers.disable(suitLayer)
       cam.position.y = T.MathUtils.clamp(cam.position.y, 0.24, 3.71)
       // Reuse the suit lights for soft projector spill and a warm edge on the backplate.
@@ -303,9 +298,32 @@ export class SceneManager {
     cam.updateMatrixWorld()
   }
 
-  draw(t: number, dt: number, unlocked: boolean) {
-    this.corridor.update(t, dt, this.camera.position.z, unlocked)
-    this.dust.position.set(Math.sin(t * 0.19) * 0.42, Math.sin(t * 0.32) * 0.23, Math.cos(t * 0.25) * 0.47)
+  draw(t: number, dt: number, world: WorldStream) {
+    const { active, next, locked } = world
+    const { level } = active
+    const blackout = level.scenario === 'blackout'
+    this.sky.intensity = blackout ? 0.012 : 0.108
+    this.key.intensity = blackout ? 0.014 : 0.21
+    this.fog.density =
+      level.scenario === 'hull_stress'
+        ? 0.091
+        : level.kind === 'reactor_walkway'
+        ? 0.077
+        : blackout
+        ? 0.064
+        : 0.055
+    const connected = next.kit.root.visible
+    active.kit.update(t, this.camera.position.z, connected ? this.near : this.lamps, locked)
+    if (connected)
+      next.kit.update(t, this.camera.position.z, this.ahead, next.level.scenario === 'quarantine')
+    this.dust.scale.set(level.width, level.height, level.bays * level.bayLength)
+    this.dust.position.set(
+      Math.sin(t * 0.19) * 0.42,
+      Math.sin(t * 0.32) * 0.23,
+      level.entryZ + Math.cos(t * 0.25) * 0.47
+    )
+    this.sparksOrigin.set(-level.width * 0.146, level.height - 0.72, level.entryZ - level.bayLength * 2.1)
+    this.sparks.visible = !blackout
     const sparks = this.sparks.geometry.getAttribute('position')
     this.sparks.position.copy(this.sparksOrigin)
     for (let i = 0; i < sparks.count; i++) {

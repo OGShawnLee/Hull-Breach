@@ -7,6 +7,11 @@ export interface Events {
   impact: void
   hurt: void
   unlock: void
+  eliminated: void
+  quarantine: void
+  stress: void
+  bulkhead: void
+  seal: void
   reload: void
   stasisCast: void
   stasisHit: void

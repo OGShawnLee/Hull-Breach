@@ -1,5 +1,5 @@
 import * as T from 'three'
-import type { Level } from '../../world/LevelTypes'
+import { sectorLabel, type Ship } from '../../world/LevelTypes'
 import { canvasMap, glow, group, shipMark } from '../Materials'
 import { columns, type Inventory, type ItemType } from '../../game/Inventory'
 
@@ -140,12 +140,12 @@ function outline(c: Ink, path: Path2D, fill: string | CanvasGradient, stroke = e
 }
 
 // Short, stepped end caps give each projected section its own silhouette.
-function strip(c: Ink, x: number, y: number, w: number, title: string) {
+function strip(c: Ink, x: number, y: number, w: number, title: string, size = 25) {
   c.save()
   c.translate(x, y)
   const shape = new Path2D(`M0 9h8V0H${w - 8}v9h8v31h-8v6H8v-6H0Z`)
   outline(c, shape, gradient(c, 0, 46, '#63747fb8', '#344453b8'), '#c0d2d9aa')
-  text(c, title, w / 2, 32, 25, white, 'center', 500)
+  text(c, title, w / 2, 32, size, white, 'center', 500)
   c.restore()
 }
 
@@ -195,7 +195,7 @@ function equipment(c: Ink, inv: Inventory) {
   }
 }
 
-function suit(c: Ink, hp: number, energy: number, { deck, ship }: Level) {
+function suit(c: Ink, hp: number, energy: number, { deck, ship }: Ship, sector: number) {
   strip(c, 828, 158, 234, 'SUIT')
   bar(c, 836, 206, 218, 224, '#17212b96')
   text(c, 'RIG INTEGRITY', 945, 250, 22, muted, 'center', 500)
@@ -212,7 +212,8 @@ function suit(c: Ink, hp: number, energy: number, { deck, ship }: Level) {
     tile(c, x, 396, 94, 24, glass, edge, 3)
     bar(c, x + 4, 400, 86 * T.MathUtils.clamp(energy - i, 0, 1), 16, '#aed3de')
   }
-  strip(c, 828, 465, 234, 'DECK ' + deck)
+  const location = 'DECK ' + deck + ' · ' + sectorLabel(sector)
+  strip(c, 828, 465, 234, location, Math.min(21, Math.floor(300 / location.length)))
   bar(c, 836, 513, 218, 68, '#18232e94')
   c.save()
   c.translate(850, 533)
@@ -264,12 +265,12 @@ function slot(c: Ink, inv: Inventory, index: number) {
   c.restore()
 }
 
-function draw(c: Ink, inv: Inventory, hp: number, energy: number, level: Level) {
+function draw(c: Ink, inv: Inventory, hp: number, energy: number, level: Ship) {
   c.clearRect(0, 0, width, height)
   c.lineWidth = 2
   header(c)
   equipment(c, inv)
-  suit(c, hp, energy, level)
+  suit(c, hp, energy, level, inv.sector)
   for (let i = 0; i < inv.slots.length; i++) slot(c, inv, i)
   const item = inv.selected
   const [name, detail] = item
@@ -337,7 +338,7 @@ export class InventoryHolo {
   private cache = ''
   private progress = 0
 
-  constructor(mount: T.Group, private readonly level: Level) {
+  constructor(mount: T.Group, private readonly level: Ship) {
     this.root = group(mount)
     this.map.generateMipmaps = false
     this.map.minFilter = T.LinearFilter

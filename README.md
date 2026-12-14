@@ -1,8 +1,8 @@
 # Hullbreach
 
-**v0.3 · Third-person survival horror · ASV Meridian, Deck 07**
+**v0.4 · Third-person survival horror · ASV Meridian, Deck 07**
 
-The airlock is sealed. Three creatures stand between you and the exit. Your brightest light draws them closer, and opening your inventory gives them time to catch up.
+How many sectors can you cross before the ship catches up? Each run rearranges the rooms, supplies and emergencies on an endless deck. Your brightest light draws them closer, and opening your inventory gives them time to catch up.
 
 ![A creature closes in behind the translucent inventory while the player looks at a Med Pack](docs/screenshots/live-inventory.jpg)
 
@@ -19,7 +19,7 @@ bun install
 bun run dev
 ```
 
-Open the local address Vite prints and select **Start Game**. Clear all three creatures, then walk into the illuminated airlock. For your first run, look left by the first cargo stack. The small case with a green latch holds six spare rounds.
+Open the local address Vite prints and select **Start Game**. Follow the passage toward the numbered bulkhead. Cyan means you can cross. Amber means you have to clear the room. For your first run, look left by the first cargo stack. The small case with a green latch holds six spare rounds.
 
 | Start screen | Mission briefing |
 | --- | --- |
@@ -37,6 +37,7 @@ Move the mouse across the menus to see the layers shift. Select **Back** or pres
 | Rotate the cutter | **Q** or **Space** | **Space** uses the selected item |
 | Cast Stasis | While aiming, press **C** or **middle mouse** | — |
 | Stomp | Face a nearby case, crawler or body and press **F** | — |
+| Open bulkhead | Approach a cyan door or press **E** within 4.4 metres | — |
 | Collect or drop | Walk over a pickup or press **E** nearby | **X** drops the selected item or whole stack |
 | Reload or use | **R** reloads | **Enter** or **Space** uses a pack or reloads from Plasma Energy |
 | Toggle inventory | **Tab** or **I** | **Tab** or **I** |
@@ -57,9 +58,9 @@ Move the mouse across the menus to see the layers shift. Select **Back** or pres
 
 ### How far do you want to see?
 
-The first stretch teaches the lighting rule. Rust-coloured strips pick out the walls, but the fog swallows the space between stacks. The wide beam reaches **8 metres**. Raise the cutter and the beam narrows, reaching **26 metres**. The three dots tell you where the shot will land.
+Engineering is your first chance to test the light. Rust-coloured strips pick out the walls, but the fog swallows the space between stacks. The wide beam reaches **8 metres**. Raise the cutter and the beam narrows, reaching **26 metres**. The three dots tell you where the shot will land.
 
-| Walking into the cargo passage | Looking down the focused beam |
+| Entering engineering | Looking down the focused beam |
 | --- | --- |
 | ![Wide flashlight lighting the deck near the suit and the first cargo stacks](docs/screenshots/deck-07.jpg) | ![A creature in the focused light with three vertical laser dots across its chest](docs/screenshots/focus.jpg) |
 
@@ -79,7 +80,7 @@ Look just above the crate in the second picture. Another pair of eyes is already
 
 ### What is worth carrying?
 
-Four supply cases sit beside larger cargo stacks. The green latch marks a breakable case. Stomp it up close or spend one round to open it from a distance. You still have to retrieve what falls out.
+Look beside stacks, pillars and partitions for supply cases. The green latch marks a breakable case. Stomp it up close or spend one round to open it from a distance. You still have to retrieve what falls out.
 
 | Before the shot | After the shot |
 | --- | --- |
@@ -118,30 +119,51 @@ A reload takes **1.34 seconds**. The cutter draws only what it needs from the re
 
 *This is the next moment after the opening screenshot. The hit took 25 HP and closed the inventory automatically.*
 
-### Reaching the airlock
+### Crossing a bulkhead
 
-When the third creature falls, listen for the chime and look for the cyan **EXIT** sign. Walk through the centre of the opening to finish the run. **Resume** keeps the encounter intact. **Restart** after either ending restores the original loadout, creatures and cases.
+Every sector ends at a sliding door. The stencil matches the **DECK 07 · SEC XX** readout on your suit projection. If you see amber strips and hear a klaxon, the sector is under **quarantine**. Hunt down the remaining creatures in that room. A chime and cyan lights signal that the lock has released.
 
-<details>
-<summary>See the open airlock and both endings</summary>
-
-![The unlocked airlock with a cyan exit sign and the deck number beyond the threshold](docs/screenshots/airlock.jpg)
-
-| Signal lost | Deck clear |
+| Quarantine | Clear to cross |
 | --- | --- |
-| ![The defeat screen after a close-range attack](docs/screenshots/signal-lost.jpg) | ![The victory screen inside the airlock](docs/screenshots/deck-clear.jpg) |
+| ![Amber warning strips and the quarantine sign at the end of sector two](docs/screenshots/quarantine.jpg) | ![Cyan door lights and the E prompt after the last kill](docs/screenshots/bulkhead.jpg) |
 
-</details>
+Opening a door exposes you to the next room. Finish crossing and the rear seal closes for good. Anything left on the deck stays behind. A sector counts as cleared at that seal, even if you slipped past a patrol. Your health, Stasis, magazine and pack carry forward.
 
-## How v0.3 plays
+![The suit projection in a quiet maintenance junction showing Deck 07 and sector 04](docs/screenshots/sector-inventory.jpg)
+
+### Replay a route
+
+The pause and **Signal Lost** screens show the run seed. To retrace a route, append `?seed=8` to the local URL, or substitute your own seed, then load the page and start. **Restart** or **Enter** after death always rolls a fresh seed. The layout and encounters repeat for a given seed. Your timing still determines when creatures wake up.
+
+On seed **8**, these are the first five sectors. On other runs, a room can draw a different emergency.
+
+| Sector | Room | What to expect on this seed |
+| --- | --- | --- |
+| 01 | Engineering corridor | A patrol in a narrow service run. Check the green latches before moving on. |
+| 02 | Cargo bay | Quarantine. Use the outer lanes around the stacked containers to break sightlines. |
+| 03 | Med ward | Blackout. Sweep the gaps between partitions with the suit light. |
+| 04 | Maintenance junction | A breathing room. Check the left alcove and take time to reload and heal. |
+| 05 | Reactor walkway | Hull stress. Listen for the hull groan as amber light pulses over the grates. |
+
+| Cargo bay | Blacked-out ward |
+| --- | --- |
+| ![Stacked containers with supply cases along the central lane](docs/screenshots/cargo-bay.jpg) | ![The suit beam catches a creature between medical screens](docs/screenshots/blackout.jpg) |
+| **Maintenance junction** | **Reactor walkway** |
+| ![A striped threshold leads to a recessed service bay](docs/screenshots/alcove.jpg) | ![Reactor pillars flank a grated walkway in amber fog](docs/screenshots/reactor.jpg) |
+
+![The end of a run showing sectors cleared, creatures eliminated and the seed](docs/screenshots/signal-lost.jpg)
+
+## How v0.4 plays
 
 The strongest moment in this build is deciding whether there's time to heal. The glowing spine tells you how badly you're hurt without taking your eyes off the passage. Getting the pack means lowering the cutter and looking away. The short walk back behind a crate suddenly matters.
 
-The single corridor also sets the limit on replay. The three creatures share one body plan, the route stays fixed and the cases return to the same spots. Once you know where the threats are, the challenge shifts to clearing the deck with fewer rounds or getting through without taking a hit. The weapon diamond holds a single cutter and the two key slots are reserved for future use. The [roadmap](ROADMAP.md) covers possible extensions.
+An open door gives you a useful choice. You can sprint through and leave a creature behind, or spend time and ammunition for a chance to salvage its drop. Later sectors bring faster creatures and fewer cases. After two consecutive emergencies the next sector gives you time to recover. Even a slower run gets a quiet sector at least once in every five.
+
+The rooms share a central route and a single enemy type. The weapon diamond holds a single cutter and the two key slots are reserved for future use. The [roadmap](ROADMAP.md) covers possible extensions.
 
 ## Build and verify
 
-Bun runs Vite and the TypeScript checks. Three.js is the only runtime package. The game builds its meshes, worn surfaces, signs and holograms in code. Web Audio synthesises the hull drone, impacts and interface sounds. The JPEGs in [docs/screenshots](docs/screenshots/) illustrate this guide only. Some captures use staged game states to show equipment and outcomes.
+Bun runs Vite and the TypeScript checks. Three.js is the only runtime package. The game builds its meshes, worn surfaces, signs and holograms in code. Web Audio synthesises the hull drone, impacts and interface sounds. The JPEGs in [docs/screenshots](docs/screenshots/) illustrate this guide only. Some equipment and combat close-ups come from v0.3 or staged game states. The current route and door sequence use seed 8.
 
 ```sh
 bun test

@@ -1,6 +1,7 @@
 import * as T from 'three'
 import type { PickupKind, Supply } from '../../world/LevelTypes'
 import {
+  shared,
   alloy,
   batch,
   box,
@@ -30,6 +31,9 @@ const spill = new T.MeshBasicMaterial({
   blending: T.AdditiveBlending,
   opacity: 0.68,
 })
+
+shared(spill)
+shared(block)
 
 type Block = [x: number, y: number, z: number, w: number, h: number, d: number, color: number]
 

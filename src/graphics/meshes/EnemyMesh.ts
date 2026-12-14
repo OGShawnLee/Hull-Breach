@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { batch, box, glow, group, haze, light, link, rock, stain } from '../Materials'
+import { shared, batch, box, glow, group, haze, light, link, rock, stain } from '../Materials'
 
 export const parts = ['torso', 'head', 'leftArm', 'rightArm', 'leftLeg', 'rightLeg'] as const
 export type Part = (typeof parts)[number]
@@ -9,6 +9,8 @@ const bone = 0xbeb49e,
   meat = 0x3d2420
 const V = T.Vector3
 const sensor = new T.MeshBasicMaterial({ side: T.DoubleSide, visible: false })
+
+shared(sensor)
 
 export class EnemyMesh {
   readonly root = new T.Group()

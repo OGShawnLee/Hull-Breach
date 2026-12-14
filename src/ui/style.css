@@ -328,14 +328,37 @@ kbd {
   font: 1em Consolas, monospace;
   color: #e3f6f0;
 }
-.guide p,
-.summary {
+.guide p {
   font: 1.07em/1.42 'Segoe UI', Arial, sans-serif;
   color: #c2d6d2;
   margin: 1em 0 1.1em;
 }
 .summary {
-  margin-bottom: 2em;
+  margin: 1.45em 0 2.05em;
+  width: min(22em, 76vw);
+  font-family: Consolas, monospace;
+  color: #b9d3d2;
+}
+.summary div {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0.37em 0;
+  border-bottom: 1px solid #8bafab45;
+}
+.summary dt {
+  font-size: 0.86em;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+.summary dd {
+  margin: 0;
+  font-size: 1.24em;
+  color: #ddf3f0;
+}
+.summary div:last-child dd {
+  color: #e3ae8a;
+  font-size: 1em;
 }
 .bindings p {
   font-size: 1em;
