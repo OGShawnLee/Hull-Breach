@@ -42,7 +42,6 @@ export class Engine {
     this.bus.on('hurt', () => (this.state.damageFlash = 1))
     this.overlay.show('title')
     this.player.weapon.root.visible = false
-    this.player.mesh.root.rotation.y = 0.38
     this.enemies.forEach((e) => (e.mesh.root.visible = false))
     g.renderer.setAnimationLoop((ms) => this.frame(ms))
   }

@@ -1,5 +1,5 @@
 import type { Phase } from '../game/GameState'
-import { randomSource } from '../graphics/Materials'
+import { randomSource, shipMark } from '../graphics/Materials'
 import type { Level } from '../world/LevelTypes'
 
 const icon = (path: string) =>
@@ -85,7 +85,7 @@ export class Overlay {
     this.vignette.innerHTML = '<div></div>'
     this.el.innerHTML = `
       <header><div class="ship">
-        <svg viewBox="0 0 42 36" aria-hidden="true" fill="currentColor"><path d="M0 32 17 2h8L8 32zM13 32l14-25 4 7-10 18zM26 32l7-13 7 13z"/></svg>
+        <svg viewBox="0 0 42 36" aria-hidden="true" fill="currentColor"><path d="${shipMark}"/></svg>
         ${level.ship}<i></i><span>DECK ${level.deck}</span></div>
         <button id="sound" aria-label="Toggle audio" aria-pressed="true"><span class="bars"><b></b><b></b><b></b><b></b><b></b></span><span>AUDIO ON</span></button>
       </header>

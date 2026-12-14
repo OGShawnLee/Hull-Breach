@@ -2,6 +2,8 @@
 
 A single-deck, third-person survival horror game built with Bun, Vite, strict TypeScript and Three.js. The ship, suit, creatures, cutter, textures, signage and audio are generated at runtime. No asset downloads are required.
 
+See the [project map](.routing/README.md) for source files, feature entry points and verification steps.
+
 ## Play
 
 Use a desktop browser with WebGL 2, a mouse and a keyboard.

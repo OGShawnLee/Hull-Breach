@@ -3,15 +3,18 @@ import {
   batch,
   box,
   bronze,
+  canvasMap,
   cyan,
   glow,
   group,
   iron,
   light,
+  panel,
   part,
   plate,
   rod,
   rubber,
+  shipMark,
   stain,
   trim,
 } from '../Materials'
@@ -24,73 +27,108 @@ const { sin, cos, PI } = Math
 type Profile = [radius: number, height: number][]
 
 // Closed, tapered shells let one continuous silhouette express each piece of the suit.
-function shell(parent: T.Group, color: number | T.Material, depth: number, profile: Profile, arc = 2 * PI) {
+function shell(parent: T.Group, color: number, depth: number, profile: Profile) {
   const rings = profile.map(([r, y]) => new T.Vector2(r, y))
-  const geo = new T.LatheGeometry(rings, 12, PI - arc / 2, arc)
+  const geo = new T.LatheGeometry(rings, 12)
   return part(parent, geo, color, 0, 0, 0, 1, 1, depth)
 }
 
+// Orient cut-corner plates horizontally. The visor wraps around the same planes as the cheek guards.
+function band(
+  parent: T.Group,
+  color: number | T.Material,
+  y: number,
+  z: number,
+  width: number,
+  height: number,
+  depth: number
+) {
+  plate(parent, color, 0, y, z, width, depth, height, 0.19).rotateX(-PI / 2)
+}
+
 function helmet(parent: T.Group) {
-  const h = group(parent, 0, 1.694, -0.048)
-  shell(h, graphite, 1.12, [
-    [0, -0.143],
-    [0.103, -0.142],
-    [0.145, -0.069],
-    [0.151, 0.06],
-    [0.13, 0.123],
-    [0.08, 0.15],
-    [0, 0.154],
-  ])
-  shell(h, steel, 1.14, [
-    [0.151, 0.042],
-    [0.157, 0.054],
-    [0.141, 0.112],
-    [0.102, 0.15],
-    [0.053, 0.16],
-    [0, 0.16],
-  ])
-  shell(
-    h,
-    0x071314,
-    1.23,
-    [
-      [0.14, -0.079],
-      [0.158, -0.053],
-      [0.156, 0.044],
-      [0.15, 0.056],
-    ],
-    3.72
-  )
-  shell(
-    h,
-    light(cyan),
-    1.24,
-    [
-      [0.16, -0.006],
-      [0.16, 0.009],
-    ],
-    3.72
-  )
-  shell(
-    h,
-    oxide,
-    1.23,
-    [
-      [0.144, -0.092],
-      [0.154, -0.073],
-      [0.156, -0.06],
-    ],
-    3.72
-  )
-  for (const s of [-1, 1]) {
-    const ear = group(h, s * 0.132, -0.007, 0.067)
-    ear.rotation.set(0, 0, (-s * PI) / 2)
-    rod(ear, rubber, 0, 0, 0, 0.051, 0.039, 10)
-    rod(ear, bronze, 0, 0.02, 0, 0.038, 0.009, 10)
-    glow(h, cyan, s * 0.161, 0, -0.036, 0.18, 0.085, 0.54)
+  const h = group(parent, 0, 1.696, -0.039)
+  h.scale.set(0.88, 0.98, 0.91)
+  band(h, graphite, -0.003, 0.006, 0.276, 0.261, 0.294)
+  band(h, steel, 0.105, 0, 0.283, 0.064, 0.311)
+  band(h, iron, 0.137, 0, 0.241, 0.039, 0.272)
+  band(h, iron, -0.111, -0.017, 0.261, 0.055, 0.289)
+
+  const face = group(h, 0, 0, -0.103)
+  face.rotation.x = -0.062
+  // Recess the three light pipes between the brow, two louvers and the chin guard.
+  band(face, 0x0b1415, -0.003, 0, 0.289, 0.202, 0.139)
+  for (const i of [-1, 0, 1]) {
+    band(face, light(0x9df5ea), i * 0.061, 0, 0.29, 0.015, 0.152)
+    glow(face, cyan, 0, i * 0.061, -0.083, 0.46, 0.087, 0.62)
   }
+  for (const s of [-1, 1]) {
+    band(face, 0x64483a, s * 0.0305, 0, 0.295, 0.039, 0.17)
+    // A single locking rail runs from the crown down each temple.
+    const latch = group(h, s * 0.15, 0, -0.048)
+    latch.rotation.y = s * PI / 2
+    plate(latch, rubber, 0, 0, 0, 0.073, 0.227, 0.021)
+    plate(latch, bronze, 0, 0.009, 0.012, 0.042, 0.174, 0.012)
+    box(latch, steel, 0, 0.038, 0.019, 0.051, 0.023, 0.009)
+    box(h, bronze, s * 0.067, 0.156, 0, 0.022, 0.019, 0.29)
+    box(h, bronze, s * 0.067, 0.14, -0.161, 0.022, 0.024, 0.077).rotation.x = -0.46
+    box(h, bronze, s * 0.067, 0.124, 0.149, 0.022, 0.022, 0.078).rotation.x = 1.02
+    box(face, iron, s * 0.067, 0.098, -0.095, 0.022, 0.056, 0.019)
+    box(face, bronze, s * 0.063, -0.103, -0.088, 0.019, 0.057, 0.018)
+  }
+  band(face, 0x795341, 0.097, 0, 0.297, 0.05, 0.175)
+  band(face, iron, -0.104, 0, 0.267, 0.063, 0.157)
+  plate(h, rubber, 0, -0.006, 0.153, 0.159, 0.112, 0.016)
+  for (const y of [-0.034, -0.005, 0.024])
+    box(h, iron, 0, y, 0.161, 0.131, 0.014, 0.014).rotation.x = -0.26
   batch(h)
   return h
+}
+
+function projector(parent: T.Group) {
+  const base = group(parent, 0, 1.313, -0.178)
+  base.rotation.x = -0.15
+  plate(base, rubber, 0, 0, 0, 0.179, 0.135, 0.055, 0.21)
+  plate(base, steel, 0, -0.008, -0.032, 0.143, 0.094, 0.044, 0.23)
+  plate(base, graphite, 0, -0.005, -0.066, 0.126, 0.057, 0.044)
+  for (const s of [-1, 1]) {
+    const prong = plate(base, bronze, s * 0.072, 0.017, -0.046, 0.024, 0.109, 0.075)
+    prong.rotation.set(-0.31, 0, -s * 0.24)
+  }
+  box(base, light(cyan), 0, 0.026, -0.069, 0.103, 0.009, 0.029)
+  batch(base)
+  const lens = group(base, 0, 0.031, -0.069)
+  glow(lens, cyan, 0, 0.02, 0, 0.322, 0.24, 0.72)
+  return lens
+}
+
+// The title projects the Meridian insignia just above the lens. Gameplay leaves the mount free.
+function insignia(lens: T.Group) {
+  const map = canvasMap(192, 192, (c) => {
+    const spill = c.createLinearGradient(0, 192, 0, 0)
+    spill.addColorStop(0, '#bafffaa0')
+    spill.addColorStop(1, '#76efe400')
+    c.fillStyle = spill
+    c.fill(new Path2D('M0 0H192L147 192H45Z'))
+    c.save()
+    c.translate(36, 27)
+    c.scale(3, 3)
+    c.fillStyle = '#acfff3'
+    c.fill(new Path2D(shipMark))
+    c.restore()
+    c.globalCompositeOperation = 'destination-out'
+    c.globalAlpha = 0.6
+    for (let y = 0; y < 192; y += 9) c.fillRect(0, y, 192, 3)
+  })
+  const material = new T.MeshBasicMaterial({
+    map,
+    transparent: true,
+    depthWrite: false,
+    blending: T.AdditiveBlending,
+  })
+  const image = panel(lens, material, 0, 0.071, 0, 0.158, 0.142)
+  image.rotation.y = PI
+  return image
 }
 
 function arm(parent: T.Group, s: number) {
@@ -98,23 +136,10 @@ function arm(parent: T.Group, s: number) {
   shell(upper, cloth, 1.08, [
     [0, -0.362],
     [0.074, -0.336],
-    [0.091, -0.17],
-    [0.095, 0.009],
-    [0.058, 0.056],
-    [0, 0.071],
-  ])
-  const cap = group(upper, s * 0.014, -0.01, 0)
-  cap.rotation.z = -s * 0.11
-  shell(cap, steel, 1.23, [
-    [0.106, -0.119],
-    [0.113, -0.062],
-    [0.105, 0.024],
-    [0.071, 0.077],
-    [0, 0.092],
-  ])
-  shell(cap, oxide, 1.235, [
-    [0.108, -0.128],
-    [0.113, -0.103],
+    [0.084, -0.17],
+    [0.089, 0.012],
+    [0.056, 0.052],
+    [0, 0.054],
   ])
   rod(upper, rubber, 0, -0.31, 0, 0.081, 0.075)
   batch(upper)
@@ -189,6 +214,13 @@ export class PlayerMesh {
   private readonly head = helmet(this.body)
   private readonly left = arm(this.body, -1)
   private readonly right = arm(this.body, 1)
+  // Keep attachment points outside rigid batches so mounted pieces follow the animated joints.
+  readonly mounts = {
+    leftShoulder: group(this.left.upper),
+    rightShoulder: group(this.right.upper),
+    projector: projector(this.body),
+  }
+  private readonly insignia = insignia(this.mounts.projector)
   readonly grip = group(this.right.hand, 0, -0.055, 0)
   private readonly legs = [leg(this.root, 1), leg(this.root, -1)]
   private readonly reachVector = new T.Vector3()
@@ -258,10 +290,13 @@ export class PlayerMesh {
   }
 
   idle(t: number) {
+    this.root.rotation.y = 2.16
     const breath = sin(t * 1.63)
+    this.insignia.visible = true
+    this.insignia.material.opacity = 0.82 + 0.09 * sin(t * 2.7) + 0.035 * sin(t * 42)
     this.waist.position.y = 0.94 + 0.005 * breath
     this.waist.rotation.set(-0.063 - 0.011 * breath, 0.072 + 0.024 * sin(t * 0.77), 0.012)
-    this.head.rotation.set(0.012 + 0.036 * sin(t * 1.17), 0.65 + 0.081 * sin(t * 0.57), -0.058)
+    this.head.rotation.set(-0.052 + 0.036 * sin(t * 1.17), 0.21 + 0.081 * sin(t * 0.57), -0.03)
     this.left.upper.rotation.set(-0.107 + 0.038 * breath, 0, -0.122)
     this.left.fore.rotation.x = 0.37
     this.right.upper.rotation.set(0.06, 0, 0.145)
@@ -299,6 +334,7 @@ export class PlayerMesh {
   }
 
   pose(m: Motion) {
+    this.insignia.visible = false
     const { time: t, stride, speed, aim, pitch, recoil, reload, sprint, hurt } = m
     const breath = sin(t * 2.36) + 0.19 * sin(t * 4.72)
     const lateral = sin(stride) * speed
