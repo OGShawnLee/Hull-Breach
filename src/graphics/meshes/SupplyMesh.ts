@@ -49,7 +49,7 @@ function fittings(parent: T.Group, parts: Block[], material: T.Material) {
   parent.add(mesh)
 }
 
-export function supplyCase(parent: T.Group, data: Supply) {
+export function supplyCase(parent: T.Group, data: Supply, compact = false) {
   const {
     center: [x, z],
     size: [w, h, d],
@@ -88,8 +88,13 @@ export function supplyCase(parent: T.Group, data: Supply) {
         lamps.push([t * 0.304, 0.899, s * offset, 0.056, 0.013, 0.015, 0x94c76c])
     }
   }
-  fittings(shell, metal, alloy(0xffffff))
-  fittings(shell, lamps, light(0xffffff))
+  if (compact) {
+    for (const [x, y, z, w, h, d, color] of metal) box(shell, color, x, y, z, w, h, d)
+    for (const [x, y, z, w, h, d, color] of lamps) box(shell, light(color), x, y, z, w, h, d)
+  } else {
+    fittings(shell, metal, alloy(0xffffff))
+    fittings(shell, lamps, light(0xffffff))
+  }
 
   // A recessed luminous catch on the horizontal lid is the only salvage cue.
   rod(root, iron, 0, h - 0.043, 0, 0.158, 0.059, 12, 0.9)
@@ -99,6 +104,10 @@ export function supplyCase(parent: T.Group, data: Supply) {
   rod(root, light(0xe0ffb1), 0, h + 0.005, 0, 0.04, 0.006, 16)
   panel(root, spill, 0, h + 0.011, 0, 0.71, 0.71).rotation.x = -Math.PI / 2
   stain(root, 0, 0, 0, w * 2.15, d * 2.28)
+  if (compact) {
+    target.userData.dynamic = true
+    batch(root)
+  }
   return { root, target, data }
 }
 

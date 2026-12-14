@@ -42,13 +42,14 @@ export function exitZ(level: Level) {
   return level.entryZ - level.bays * level.bayLength
 }
 
-export const archetypes = [
+export const combatRooms = [
   'engineering_corridor',
   'cargo_bay',
   'med_ward',
   'maintenance_junction',
   'reactor_walkway',
 ] as const
+export const archetypes = [...combatRooms, 'arboretum'] as const
 export type Archetype = (typeof archetypes)[number]
 export type Scenario = 'patrol' | 'blackout' | 'quarantine' | 'breathing_room' | 'hull_stress'
 export type Ship = Pick<Level, 'ship' | 'deck'>

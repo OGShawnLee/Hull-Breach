@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { branch, deck, grating, handrails, medical, shaft, turbine } from './Architecture'
+import { Arboretum } from './Arboretum'
 import { floorHeight, indexSurface } from '../../physics/Collision'
 import { exitZ, type Crate, type Room } from '../../world/LevelTypes'
 import { generateSupplies } from '../../world/Supplies'
@@ -267,24 +268,48 @@ export class CorridorKit {
   private rear!: Bulkhead
   door!: Bulkhead
   private rotor?: T.Group
+  private garden?: Arboretum
   private readonly assembly = this.build()
   private ready = false
   private readonly sections: T.Group[] = []
   private readonly props: T.Group[] = []
   private readonly fixtures: Luminaire[] = []
-  private readonly deck: T.Material
+  private deck?: T.Material
   private readonly airlockZ: number
 
   constructor(readonly level: Room) {
     this.airlockZ = exitZ(level)
-    this.deck = stencil(level.kind.replaceAll('_', ' ').toUpperCase(), '#ccded9', 5.4, false)
-    this.supplies = generateSupplies(level).map((data) => supplyCase(this.root, data))
+    this.supplies = generateSupplies(level).map((data) =>
+      supplyCase(this.root, data, level.kind === 'arboretum')
+    )
     for (const item of this.supplies) this.setSupply(item, true)
   }
 
   // One rigid assembly per frame while the room is hidden. No background tasks
   // or callbacks survive disposal, even when a restart interrupts construction.
   private *build() {
+    const { level } = this
+    if (level.kind === 'arboretum') {
+      this.garden = new Arboretum(this.root, level)
+      for (const section of this.garden.build()) {
+        this.index(section)
+        yield
+      }
+    } else yield* this.corridor()
+    this.door = new Bulkhead(this.root, level)
+    this.door.set(
+      0,
+      level.scenario === 'quarantine' || level.kind === 'cargo_bay',
+      0,
+      level.kind === 'cargo_bay' && level.scenario !== 'quarantine'
+    )
+    this.index(this.door.root)
+    yield
+    this.rear = new Bulkhead(this.root, level, true)
+    this.index(this.rear.root)
+  }
+
+  private *corridor() {
     const { level } = this
     for (let i = 0; i < level.bays; i++) {
       this.bay(i)
@@ -316,17 +341,6 @@ export class CorridorKit {
       this.index(prop)
       yield
     }
-    this.door = new Bulkhead(this.root, level)
-    this.door.set(
-      0,
-      level.scenario === 'quarantine' || level.kind === 'cargo_bay',
-      0,
-      level.kind === 'cargo_bay' && level.scenario !== 'quarantine'
-    )
-    this.index(this.door.root)
-    yield
-    this.rear = new Bulkhead(this.root, level, true)
-    this.index(this.rear.root)
   }
 
   prepare(finish = false) {
@@ -345,7 +359,7 @@ export class CorridorKit {
     root.traverse((obj) => {
       if (obj instanceof T.Mesh && !obj.material.transparent) {
         obj.geometry.computeBoundingBox()
-        indexSurface(obj)
+        if (!(obj instanceof T.InstancedMesh)) indexSurface(obj)
         this.targets.push(obj)
       }
     })
@@ -389,6 +403,7 @@ export class CorridorKit {
         tile.rotation.y = (-s * Math.PI) / 2
         for (const y of [1.3, 2.85]) box(g, dark, s * (a - 0.23), y, dz, 0.048, 0.057, 1.1)
         if (dz > 0 && i % 3 === 1) {
+          this.deck ??= stencil(kind.replaceAll('_', ' ').toUpperCase(), '#ccded9', 5.4, false)
           panel(g, this.deck, s * (a - 0.23), 2.13, dz, 1.33, 0.36).rotation.y = (-s * Math.PI) / 2
         } else {
           for (let j = 0; j < 5; j++) box(g, rubber, s * (a - 0.23), 2.46 - j * 0.12, dz, 0.06, 0.075, 0.78)
@@ -451,6 +466,7 @@ export class CorridorKit {
   update(t: number, camZ: number, lights: T.PointLight[], locked: boolean, power = false) {
     for (const light of lights) light.intensity = 0
     if (!this.root.visible) return
+    if (this.garden) return this.garden.update(t, lights, power)
     if (this.rotor) {
       this.rotor.rotation.y = t * 0.28
       this.rotor.updateMatrixWorld(true)

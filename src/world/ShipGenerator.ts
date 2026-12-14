@@ -1,15 +1,6 @@
 import { Director } from './Director'
-import {
-  archetypes,
-  exitZ,
-  meridian,
-  type Archetype,
-  type Room,
-  type Ship,
-  type Spawn,
-  type PickupKind,
-} from './LevelTypes'
-import { layout } from './RoomTemplates'
+import { combatRooms, exitZ, meridian, type Room, type Ship, type Spawn, type PickupKind } from './LevelTypes'
+import { garden, layout } from './RoomTemplates'
 
 // Pure world generation is deliberately independent of the renderer and cosmetic randomness.
 export function seeded(seed: number) {
@@ -26,8 +17,8 @@ export class ShipGenerator {
   private readonly director
   private entry = 4
   private index = 0
-  private bag: Archetype[] = []
-  private previous?: Archetype
+  private bag: (typeof combatRooms)[number][] = []
+  private previous?: Room['kind']
   constructor(readonly seed: number, private readonly ship: Ship = meridian) {
     this.random = seeded(seed)
     this.director = new Director(this.random)
@@ -36,15 +27,16 @@ export class ShipGenerator {
   next(): Room {
     const id = ++this.index
     const rand = this.random
-    if (!this.bag.length) this.bag = [...archetypes]
+    if (!this.bag.length) this.bag = [...combatRooms]
     let choice = id === 1 ? 0 : Math.floor(rand() * this.bag.length)
     if (this.bag[choice] === this.previous) choice = (choice + 1) % this.bag.length
-    const kind = this.bag.splice(choice, 1)[0]!
-    this.previous = kind
     const { scenario, count, pressure } = this.director.next(id)
+    // A rest interrupts the bag without consuming a combat template.
+    const rest = scenario === 'breathing_room'
+    const kind = rest ? 'arboretum' : this.bag.splice(choice, 1)[0]!
+    if (!rest) this.previous = kind
     const entryZ = this.entry
     const plan = layout(kind, entryZ, id, rand)
-    const rest = scenario === 'breathing_room'
     const drops: PickupKind[] = ['med', 'plasma', 'stasis']
     const enemies: Spawn[] = Array.from({ length: count }, (_, i) => ({
       at: [
@@ -68,7 +60,13 @@ export class ShipGenerator {
       supplyDensity: rest ? 1 : 0.62 - pressure * 0.22,
       supplyDrops: rest ? ['med', 'plasma', 'stasis'] : ['plasma', rand() < 0.5 ? 'stasis' : 'med', 'med'],
     }
-    if (plan.sideRoom) {
+    if (kind === 'arboretum') {
+      room.bonusSupply = {
+        center: [-2.15, entryZ - garden.half + 5.35],
+        size: [0.82, 0.49, 0.68],
+        drop: 'med',
+      }
+    } else if (plan.sideRoom) {
       const { side, depth, doorZ } = plan.sideRoom
       room.bonusSupply = {
         center: [side * (plan.width / 2 + depth - 1.38), doorZ],
@@ -79,7 +77,7 @@ export class ShipGenerator {
       room.bonusSupply = {
         center: [1.02, entryZ - 6],
         size: [0.82, 0.49, 0.68],
-        drop: rest ? 'med' : 'stasis',
+        drop: 'stasis',
       }
     }
     this.entry = exitZ(room)

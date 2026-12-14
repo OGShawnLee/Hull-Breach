@@ -76,6 +76,8 @@ export class SceneManager {
   private readonly lamps = Array.from({ length: 3 }, () => new T.PointLight(0xffffff, 0, 8, 1.7))
   private readonly near = this.lamps.slice(0, 2)
   private readonly ahead = this.lamps.slice(2)
+  private readonly unlit: T.PointLight[] = []
+  private playerZ = 0
   private readonly sky = new T.HemisphereLight(0xb2c6c2, 0x736457, 0.108)
   private readonly key = new T.DirectionalLight(0xa9c2bf, 0.21)
   private readonly fog = new T.FogExp2(0x0b1213, 0.055)
@@ -175,6 +177,9 @@ export class SceneManager {
 
   reset() {
     this.kick = this.shake = this.flash.intensity = 0
+    this.fog.density = 0.055
+    this.sky.intensity = 0.108
+    this.key.intensity = 0.21
   }
 
   /** Coarse resolution steps, with hysteresis to avoid frequent buffer reallocations. */
@@ -226,6 +231,7 @@ export class SceneManager {
     projection: number
   ) {
     const cam = this.camera
+    this.playerZ = position.z
     if (title) {
       const ratio = T.MathUtils.clamp(cam.aspect, 0.58, 2.4)
       cam.position
@@ -301,27 +307,49 @@ export class SceneManager {
   draw(t: number, dt: number, world: WorldStream) {
     const { active, next, locked } = world
     const { level } = active
-    const blackout = level.scenario === 'blackout' && !active.devices?.power
-    this.sky.intensity = blackout ? 0.012 : active.devices?.power ? 0.24 : 0.108
-    this.key.intensity = blackout ? 0.014 : 0.21
-    this.fog.density =
-      level.scenario === 'hull_stress'
-        ? 0.091
-        : level.kind === 'reactor_walkway'
-        ? 0.077
-        : blackout
-        ? 0.064
-        : 0.055
+    const garden = level.kind === 'arboretum'
     const connected = next.kit.root.visible
-    active.kit.update(
-      t,
-      this.camera.position.z,
-      connected ? this.near : this.lamps,
-      locked,
-      active.devices?.power
+    const entering = connected && next.level.kind === 'arboretum'
+    // Follow the player's feet so turning the camera at the hatch cannot change the mix.
+    const distance = this.playerZ - next.level.entryZ
+    const approach = entering ? 1 - T.MathUtils.smoothstep(distance, 0, 5) : 0
+    // The same three fixtures return to corridor range as soon as the room changes.
+    for (const lamp of this.lamps) lamp.distance = 8
+    const blackout = level.scenario === 'blackout' && !active.devices?.power
+    const sky = blackout ? 0.012 : active.devices?.power ? 0.24 : 0.108
+    const key = blackout ? 0.014 : 0.21
+    const fog = garden
+      ? 0.031
+      : level.scenario === 'hull_stress'
+      ? 0.091
+      : level.kind === 'reactor_walkway'
+      ? 0.077
+      : blackout
+      ? 0.064
+      : 0.055
+    const { damp, lerp } = T.MathUtils
+    this.fog.density = damp(this.fog.density, lerp(fog, 0.031, approach), 4.8, dt)
+    this.sky.intensity = damp(
+      this.sky.intensity,
+      lerp(sky, next.devices?.power ? 0.24 : 0.108, approach),
+      4.8,
+      dt
     )
-    if (connected)
-      next.kit.update(t, this.camera.position.z, this.ahead, next.level.scenario === 'quarantine')
+    this.key.intensity = damp(this.key.intensity, lerp(key, 0.21, approach), 4.8, dt)
+
+    const z = this.camera.position.z
+    if (entering) {
+      // Lamps 0 and 1 stay on the canopy and skylight through promotion. Move the third
+      // from the old hatch to the far exit only at zero intensity, before the rear seal.
+      const crossed = distance <= 0
+      active.kit.update(t, z, crossed ? this.unlit : this.ahead, locked, active.devices?.power)
+      next.kit.update(t, z, crossed ? this.lamps : this.near, false, next.devices?.power)
+      this.lamps[2]!.intensity *= T.MathUtils.smoothstep(Math.abs(distance), 0, 2)
+    } else {
+      active.kit.update(t, z, connected && !garden ? this.near : this.lamps, locked, active.devices?.power)
+      if (connected)
+        next.kit.update(t, z, garden ? this.unlit : this.ahead, next.level.scenario === 'quarantine')
+    }
     this.dust.scale.set(level.width, level.height, level.bays * level.bayLength)
     this.dust.position.set(
       Math.sin(t * 0.19) * 0.42,
@@ -329,7 +357,7 @@ export class SceneManager {
       level.entryZ + Math.cos(t * 0.25) * 0.47
     )
     this.sparksOrigin.set(-level.width * 0.146, level.height - 0.72, level.entryZ - level.bayLength * 2.1)
-    this.sparks.visible = !blackout
+    this.sparks.visible = !blackout && !garden
     const sparks = this.sparks.geometry.getAttribute('position')
     this.sparks.position.copy(this.sparksOrigin)
     for (let i = 0; i < sparks.count; i++) {

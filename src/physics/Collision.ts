@@ -1,5 +1,6 @@
 import { Box3, Mesh, Ray, Matrix4, Vector3 } from 'three'
 import { exitZ, socket, type Surface, type Room, type Crate, type Level } from '../world/LevelTypes'
+import { benchStep, garden, gardenOutline } from '../world/RoomTemplates'
 
 const ray = new Ray()
 const contact = new Vector3()
@@ -142,7 +143,7 @@ export function roomBounds(room: Room) {
       edge(side + alcove.depth, far, near)
       const l = s < 0 ? -side - alcove.depth : side
       for (const z of [near, far]) wall(l, l + alcove.depth, z - 0.13, z + 0.13)
-    } else edge(side, end, entryZ)
+    } else if (room.kind !== 'arboretum') edge(side, end, entryZ)
     const inner = socket.halfWidth
     // Each side of the connection closes the gap up to its own wall width.
     for (const z of [end, entryZ])
@@ -152,6 +153,52 @@ export function roomBounds(room: Room) {
   for (const z of [end, entryZ])
     wall(-socket.halfWidth, socket.halfWidth, z - socket.thickness / 2, z + socket.thickness / 2).min.y =
       socket.height
+  if (room.kind === 'arboretum') {
+    const { half, floor, planter, benches, seatRadius } = garden
+    const mid = entryZ - half
+    const outline = gardenOutline()
+    // Short, contiguous AABBs follow the diagonal hull without clipping the ramp mouths.
+    for (const [i, [x, z]] of outline.entries()) {
+      const [a, b] = outline[(i + 1) % outline.length]!
+      if (z === b) continue // the common socket owns the end face
+      const n = x === a ? 1 : Math.ceil(Math.abs(a - x) / 0.22)
+      for (let j = 0; j < n; j++) {
+        const u = x + ((a - x) * j) / n,
+          v = mid + z + ((b - z) * j) / n
+        const dx = (a - x) / n,
+          dz = (b - z) / n
+        wall(
+          Math.min(u, u + dx) - 0.18,
+          Math.max(u, u + dx) + 0.18,
+          Math.min(v, v + dz) - 0.12,
+          Math.max(v, v + dz) + 0.12
+        ).min.y = floor
+      }
+    }
+    // Fill the octagon in strips, including its interior. The planter dimension is the apothem.
+    const flat = planter * (Math.SQRT2 - 1)
+    const dz = (planter - flat) / 6
+    for (let i = 0; i <= 6; i++) {
+      const w = planter - Math.max(0, i - 1) * dz
+      const depth = flat + i * dz
+      const strip = wall(-w, w, mid - depth, mid + depth)
+      strip.min.y = floor
+      strip.max.y = floor + 1
+    }
+    const trunk = wall(-0.65, 0.65, mid - 0.65, mid + 0.65)
+    trunk.min.y = floor
+    trunk.max.y = 3.7
+    for (const angle of benches) {
+      for (let i = -2; i <= 2; i++) {
+        const a = angle + i * benchStep,
+          x = Math.sin(a) * seatRadius,
+          z = mid + Math.cos(a) * seatRadius
+        const b = wall(x - 0.32, x + 0.32, z - 0.32, z + 0.32)
+        b.min.y = floor
+        b.max.y = floor + 0.87
+      }
+    }
+  }
   for (const [x1, z1, x2, z2] of room.rails) {
     const n = Math.ceil(Math.max(Math.abs(x2 - x1), Math.abs(z2 - z1)) / 1.5)
     for (let i = 0; i < n; i++) {
@@ -165,6 +212,7 @@ export function roomBounds(room: Room) {
         Math.min(z, b) - 0.06,
         Math.max(z, b) + 0.06
       )
+      if (room.kind === 'arboretum') rail.min.y = garden.floor
       rail.max.y = Math.max(floorHeight(x, z, room.surfaces), floorHeight(a, b, room.surfaces)) + 1.08
     }
   }

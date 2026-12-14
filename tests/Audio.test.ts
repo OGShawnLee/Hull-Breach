@@ -11,7 +11,7 @@ import {
   sampleNames,
   trimOffset,
 } from '../src/core/AudioCues'
-import { archetypes } from '../src/world/LevelTypes'
+import { combatRooms } from '../src/world/LevelTypes'
 
 test('the preload list covers the public MP3s exactly once, including the shared arc', () => {
   const files = readdirSync(new URL('../public/sound/', import.meta.url)).filter((file) => file.endsWith('.mp3'))
@@ -51,7 +51,7 @@ test('ambient loops bypass the recorded fade and wrap into the next sample of ea
 })
 
 test('only a live quarantine or hull stress takes precedence over the local bed', () => {
-  for (const kind of archetypes) {
+  for (const kind of combatRooms) {
     const local = kind === 'reactor_walkway' ? 'reactor_hum' : 'hull_engineering'
     expect(ambientBed(kind, 'patrol', false)).toBe(local)
     expect(ambientBed(kind, 'blackout', false)).toBe(local)
@@ -62,7 +62,7 @@ test('only a live quarantine or hull stress takes precedence over the local bed'
   }
 })
 
-test('cooldown bounds and a long tram prevent simultaneous or consecutive identical stingers', () => {
+test('the director waits for long clips and prefers another available stinger after cooldown', () => {
   expect([cooldown('stinger', 0), cooldown('stinger', 1)]).toEqual([14, 28])
   expect([cooldown('whisper', 0), cooldown('whisper', 1)]).toEqual([35, 60])
   const director = new AmbientDirector(() => 0)
@@ -71,7 +71,6 @@ test('cooldown bounds and a long tram prevent simultaneous or consecutive identi
   expect(tick(13)).toBeUndefined()
   expect(tick(1)).toBe('distant_tram')
   expect(tick(19, true)).toBeUndefined()
-  expect(tick(1)).toBeUndefined()
   ready.add('pipe_bang_1')
   expect(tick(0)).toBe('pipe_bang_1')
   expect(tick(13)).toBeUndefined()
@@ -80,7 +79,7 @@ test('cooldown bounds and a long tram prevent simultaneous or consecutive identi
 
 test('the director respects sector restrictions, available clips and extra arc weight', () => {
   const tram = new Set(['distant_tram'])
-  for (const kind of archetypes) {
+  for (const kind of combatRooms) {
     const allowed = kind === 'engineering_corridor' || kind === 'cargo_bay'
     expect(pickStinger(kind, 'patrol', undefined, tram, 0)).toBe(allowed ? 'distant_tram' : undefined)
     expect(pickStinger(kind, 'breathing_room', 'electric_arc', sampleNames, 0)).toBe('pipe_bang_1')
@@ -92,6 +91,30 @@ test('the director respects sector restrictions, available clips and extra arc w
   expect(pickStinger('med_ward', 'patrol', undefined, sampleNames, 0.72)).toBe('distant_scream')
   expect(pickStinger('med_ward', 'blackout', undefined, sampleNames, 0.72)).toBe('electric_arc')
   expect(pickStinger('reactor_walkway', 'patrol', undefined, sampleNames, 0.72)).toBe('electric_arc')
+})
+
+test('the arboretum keeps the quiet hull bed and excludes screams and electrical arcs', () => {
+  for (const scenario of ['breathing_room', 'quarantine', 'blackout', 'hull_stress'] as const) {
+    expect(ambientBed('arboretum', scenario, true)).toBe('hull_engineering')
+    const harsh = new Set(['distant_scream', 'electric_arc'])
+    expect(pickStinger('arboretum', scenario, undefined, harsh, 0)).toBeUndefined()
+    expect(pickStinger('arboretum', scenario, undefined, sampleNames, 0.99)).toBe('pipe_bang_1')
+    expect(pickStinger('arboretum', scenario, 'pipe_bang_1', sampleNames, 0)).toBe('pipe_bang_1')
+    expect(pickStinger('arboretum', scenario, 'pipe_bang_1', harsh, 0)).toBeUndefined()
+    expect(pickStinger('arboretum', scenario, 'electric_arc', harsh, 0)).toBeUndefined()
+  }
+})
+
+test('a sole eligible pipe bang can recur after its full cooldown, never while playing', () => {
+  const director = new AmbientDirector(() => 0)
+  const tick = (dt: number, playing = false) =>
+    director.stinger(dt, 'arboretum', 'breathing_room', playing, sampleNames)
+  expect(tick(14)).toBe('pipe_bang_1')
+  expect(tick(13)).toBeUndefined()
+  expect(tick(1, true)).toBeUndefined()
+  expect(tick(0)).toBe('pipe_bang_1')
+  expect(tick(13)).toBeUndefined()
+  expect(tick(1)).toBe('pipe_bang_1')
 })
 
 test('whispers wait for both the cooldown and a living, eligible listener', () => {

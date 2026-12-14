@@ -64,6 +64,7 @@ export function loopRegion(channels: readonly Float32Array[], rate: number, offs
 }
 
 export function ambientBed(kind: Archetype, scenario: Scenario, quarantineActive: boolean): Bed {
+  if (kind === 'arboretum') return 'hull_engineering'
   if (scenario === 'hull_stress' || (scenario === 'quarantine' && quarantineActive)) return 'quarantine_tension'
   return kind === 'reactor_walkway' ? 'reactor_hum' : 'hull_engineering'
 }
@@ -77,6 +78,7 @@ export function canWhisper(hp: number, scenario: Scenario) {
 }
 
 export function canPlayStinger(name: Stinger, kind: Archetype, scenario: Scenario) {
+  if (kind === 'arboretum') return name === 'pipe_bang_1'
   if (name === 'distant_tram') return kind === 'engineering_corridor' || kind === 'cargo_bay'
   if (name === 'distant_scream') return scenario !== 'breathing_room'
   return true
@@ -94,14 +96,19 @@ export function pickStinger(
   roll: number
 ) {
   const choices: Stinger[] = []
+  let repeat: Stinger | undefined
   for (const name of stingers) {
-    if (name === previous || !ready.has(name) || !canPlayStinger(name, kind, scenario)) continue
+    if (!ready.has(name) || !canPlayStinger(name, kind, scenario)) continue
+    if (name === previous) {
+      repeat = name
+      continue
+    }
     if (name === 'electric_arc' && (kind === 'reactor_walkway' || scenario === 'blackout')) {
       choices.push(name, name)
     }
     choices.push(name)
   }
-  return choices[Math.floor(roll * choices.length)]
+  return choices.length ? choices[Math.floor(roll * choices.length)] : repeat
 }
 
 /** Counts playing time only. An expired timer waits for eligibility, including the previous tram's tail. */

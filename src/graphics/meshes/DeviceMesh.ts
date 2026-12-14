@@ -1,13 +1,62 @@
 import * as T from 'three'
-import { amber, box, bronze, cyan, glow, group, iron, light, panel, plate, rubber, trim } from '../Materials'
+import {
+  amber,
+  batch,
+  box,
+  bronze,
+  canvasMap,
+  cyan,
+  glow,
+  group,
+  iron,
+  light,
+  panel,
+  plate,
+  rubber,
+  trim,
+} from '../Materials'
 import { stencil } from './Bulkhead'
 import type { Device } from '../../world/LevelTypes'
 
 /** Screen and the latched relay stay on their own transform, outside rigid bay batches. */
-export function terminal(root: T.Group, link: Extract<Device, { kind: 'console' }>['link']) {
+export function terminal(
+  root: T.Group,
+  link: Extract<Device, { kind: 'console' }>['link'],
+  botanical = false
+) {
   const name = { exit: 'RELEASE EXIT', side: 'OPEN LOCKER', power: 'RIM LIGHTS' }[link]
   box(root, iron, 0, 0.56, 0, 0.33, 1.12, 0.26)
   plate(root, rubber, 0, 1.43, 0, 1.13, 0.88, 0.21)
+  if (botanical) {
+    for (const s of [-1, 1]) box(root, trim, s * 0.54, 1.42, 0, 0.045, 0.55, 0.27)
+    plate(root, iron, 0, 0.08, 0, 0.74, 0.46, 0.15).rotation.x = -Math.PI / 2
+    batch(root)
+    const screen = (online: boolean) => {
+      const map = canvasMap(512, 352, (c) => {
+        c.fillStyle = online ? '#10342e' : '#112931'
+        c.fillRect(0, 0, 512, 352)
+        c.textAlign = 'center'
+        c.fillStyle = online ? '#a3ffbb' : '#ffb27a'
+        c.fillRect(35, 22, 442, 5)
+        c.font = 'bold 39px Bahnschrift, sans-serif'
+        c.fillText('O2 ARBORETUM', 256, 83)
+        c.font = 'bold 87px Bahnschrift, sans-serif'
+        c.fillText(online ? 'ONLINE' : '[ E ]', 256, 210)
+        c.fillStyle = '#cef6ff'
+        c.font = 'bold 45px Bahnschrift, sans-serif'
+        c.fillText('GROWTH LIGHTS', 256, 309)
+      })
+      return panel(root, new T.MeshBasicMaterial({ map }), 0, 1.43, 0.122, 1.02, 0.705)
+    }
+    const prompt = screen(false),
+      done = screen(true)
+    done.visible = false
+    glow(root, cyan, 0, 1.43, 0.19, 2, 1.4, 0.26)
+    return () => {
+      prompt.visible = false
+      done.visible = true
+    }
+  }
   plate(root, light(0x154044), 0, 1.43, 0.116, 1.02, 0.73, 0.021)
   const status = new T.MeshBasicMaterial({ color: cyan })
   box(root, status, 0, 1.76, 0.15, 0.85, 0.022, 0.02)

@@ -1,4 +1,4 @@
-import type { Archetype, Crate, Room, Device, Rail, Surface, Branch } from './LevelTypes'
+import type { Archetype, Crate, Room, Device, Rail, Surface, Branch, Point } from './LevelTypes'
 
 interface Template {
   width: number
@@ -8,7 +8,7 @@ interface Template {
   props: readonly (readonly [number, number, number, number, number, Crate['style']?])[]
 }
 
-const plans: Record<Archetype, Template> = {
+const plans: Record<Exclude<Archetype, 'arboretum'>, Template> = {
   engineering_corridor: {
     width: 7.6,
     height: 4.8,
@@ -62,6 +62,106 @@ const plans: Record<Archetype, Template> = {
 export const bridgeHalf = 1.72
 export const gallery = { half: 5.65, ramp: 1.93, rise: 2.4, start: 1.2, top: 7.2, lip: 12, end: 20 }
 
+// Local Z is measured from the tree. The lower plaza meets both pairs of ramps at the waist.
+export const garden = {
+  half: 16,
+  wall: 12.2,
+  shoulder: 10.4,
+  end: 6.8,
+  bend: 4.5,
+  lip: 11.5,
+  waist: 3.4,
+  inside: 7.6,
+  floor: -3.8,
+  planter: 1.88,
+  benches: [0.78, -0.78, Math.PI + 0.78, Math.PI - 0.78],
+  seatRadius: 5.3,
+}
+
+// Keep the same seat slat spacing as the benches move out from the tree.
+export const benchStep = 0.42 / garden.seatRadius
+
+/** Clockwise wall panels. Both sockets occupy the short end faces. */
+export function gardenOutline(): Point[] {
+  const { end, half, shoulder, lip, wall, bend } = garden
+  const side: Point[] = [
+    [end, half],
+    [shoulder, lip],
+    [wall, bend],
+    [wall, -bend],
+    [shoulder, -lip],
+    [end, -half],
+  ]
+  return [...side, ...side.map(([x, z]): Point => [-x, -z])]
+}
+
+function sanctuary(
+  entryZ: number
+): Pick<
+  Room,
+  | 'width'
+  | 'height'
+  | 'bays'
+  | 'bayLength'
+  | 'crates'
+  | 'emergencyBays'
+  | 'surfaces'
+  | 'rails'
+  | 'devices'
+  | 'sideRoom'
+  | 'alcove'
+  | 'rimSide'
+> {
+  const { half, wall, shoulder, bend, lip, waist, inside, floor } = garden
+  const mid = entryZ - half
+  const surfaces: Surface[] = [[-wall, wall, mid - waist, mid + waist, floor, floor, 'z']]
+  const rails: Rail[] = []
+  for (const end of [-1, 1]) {
+    const top = mid + end * lip,
+      bottom = mid + end * waist,
+      turn = mid + end * bend
+    const far = Math.min(top, bottom),
+      near = Math.max(top, bottom)
+    // Reserve the retaining wall footprint between the two elevations.
+    surfaces.push([
+      -inside + 0.04,
+      inside - 0.04,
+      far + (end < 0 ? 0.04 : 0),
+      near - (end > 0 ? 0.04 : 0),
+      floor,
+      floor,
+      'z',
+    ])
+    rails.push([-inside, top, inside, top])
+    for (const side of [-1, 1]) {
+      const x = side * inside,
+        edge = side * (wall - 0.5),
+        corner = side * (shoulder - 0.5)
+      surfaces.push([
+        Math.min(x, side * wall),
+        Math.max(x, side * wall),
+        far,
+        near,
+        end > 0 ? floor : 0,
+        end > 0 ? 0 : floor,
+        'z',
+      ])
+      rails.push([x, top, x, bottom], [corner, top, edge, turn], [edge, turn, edge, bottom])
+    }
+  }
+  return {
+    width: wall * 2,
+    height: 17,
+    bays: half / 2,
+    bayLength: 4,
+    crates: [],
+    emergencyBays: [],
+    surfaces,
+    rails,
+    devices: [{ kind: 'console', link: 'power', at: [1.08, mid + 2.34], yaw: 0.42 }],
+  }
+}
+
 function balcony(z: number, rails: Rail[], decks: Surface[]) {
   const { half, ramp, rise, start, top, lip, end } = gallery
   decks.push(
@@ -84,6 +184,7 @@ function balcony(z: number, rails: Rail[], decks: Surface[]) {
 }
 
 export function layout(kind: Archetype, entryZ: number, id: number, random: () => number) {
+  if (kind === 'arboretum') return sanctuary(entryZ)
   const plan = plans[kind]
   const bays = plan.bays + Math.floor(random() * 2)
   const mirror = id === 1 ? 1 : random() < 0.5 ? 1 : -1

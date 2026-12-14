@@ -104,6 +104,8 @@ export class Bulkhead {
       0.215
     )
     this.set(rear ? 1 : 0, false, 0)
+    // These doors never lock or flash. Bake their four constant strip lights together.
+    if (room.kind === 'arboretum') batch(g)
   }
 
   set(open: number, locked: boolean, t: number, override = false) {

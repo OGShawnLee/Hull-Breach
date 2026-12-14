@@ -49,11 +49,12 @@ export class Interactables {
       if (device.kind === 'fuse') {
         this.fuses.set(proxy(g, 1.62, 1.07, 1.29, 0.51), relay(g))
       } else if (device.kind === 'console') {
-        const finish = terminal(g, device.link)
+        const finish = terminal(g, device.link, room.kind === 'arboretum')
         proxy(g, 0.96, 1.1, 1.92, 0.31, true)
         if (device.link === 'exit') this.exitLocked = true
         this.terminals.push({
-          position: g.position.clone().add(new T.Vector3(0, 1.43, 0)),
+          // Aim at the screen face so the diagonal garden console's own AABB doesn't occlude it.
+          position: g.localToWorld(new T.Vector3(0, 1.43, room.kind === 'arboretum' ? 0.15 : 0)),
           used: false,
           activate: () => {
             finish()

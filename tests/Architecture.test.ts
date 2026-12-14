@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { Vector3 } from 'three'
-import { floorHeight, isPerimeter, roomBounds, slide, clearance } from '../src/physics/Collision'
+import { crateBounds, floorHeight, isPerimeter, roomBounds, slide, clearance } from '../src/physics/Collision'
 import { ShipGenerator } from '../src/world/ShipGenerator'
 import { exitZ, type Surface } from '../src/world/LevelTypes'
 import { generateSupplies } from '../src/world/Supplies'
@@ -59,6 +59,111 @@ describe('walkable decks', () => {
         }
       }
     }
+  })
+
+  test('both 8.1 m sanctuary slopes meet the 6.8 m flat crossing without overlapping floors', () => {
+    const r = deck(8)[3]!
+    const surfaces = r.surfaces!
+    for (const [i, a] of surfaces.entries()) {
+      for (const b of surfaces.slice(i + 1)) {
+        expect(a[1] <= b[0] || b[1] <= a[0] || a[3] <= b[2] || b[3] <= a[2]).toBe(true)
+      }
+    }
+    const { bounds } = roomBounds(r)
+    const mid = r.entryZ - 16
+    for (const x of [-8.5, 8.5]) {
+      const p = new Vector3(x, 0, mid + 12)
+      for (let i = 0; i <= 240; i++) {
+        const z = 12 - i / 10
+        expect(p.z).toBeCloseTo(mid + z)
+        p.y = floorHeight(x, p.z, surfaces)
+        expect(p.y).toBeCloseTo(-3.8 * Math.min(1, Math.max(0, (11.5 - Math.abs(z)) / 8.1)))
+        slide(p, new Vector3(0, 0, -0.1), 0.37, bounds)
+      }
+    }
+    for (const at of [r.devices[0]!.at, r.bonusSupply!.center]) {
+      expect(floorHeight(...at, surfaces)).toBeCloseTo(-3.8)
+    }
+  })
+
+  test('both sockets connect by switching sides around the planter in the plaza', () => {
+    const r = deck(8)[3]!
+    const { bounds, slideDoor } = roomBounds(r)
+    slideDoor(1)
+    const mid = r.entryZ - 16
+    const feet = new Vector3(0, 0, r.entryZ)
+    const delta = new Vector3()
+    function walk(x: number, z: number) {
+      const steps = Math.ceil(Math.hypot(x - feet.x, mid + z - feet.z) / 0.1)
+      delta.set((x - feet.x) / steps, 0, (mid + z - feet.z) / steps)
+      for (let i = 0; i < steps; i++) {
+        slide(feet, delta, 0.37, bounds)
+        const y = floorHeight(feet.x, feet.z, r.surfaces)
+        expect(Math.abs(y - feet.y)).toBeLessThan(0.047)
+        feet.y = y
+      }
+      expect(feet.x).toBeCloseTo(x)
+      expect(feet.z).toBeCloseTo(mid + z)
+    }
+    walk(0, 12.2)
+    walk(-8.5, 12.2)
+    walk(-8.5, 0)
+    walk(-3, 0)
+    for (let i = 1; i <= 32; i++) {
+      const a = (i * Math.PI) / 32
+      walk(-3 * Math.cos(a), -3 * Math.sin(a))
+    }
+    walk(8.5, 0)
+    walk(8.5, -12.2)
+    walk(0, -12.2)
+    walk(0, -16)
+    expect(feet.y).toBe(0)
+  })
+
+  test('a player can circle behind every bench and reach both ramp mouths on flat ground', () => {
+    const r = deck(8)[3]!
+    const mid = r.entryZ - 16
+    const { bounds } = roomBounds(r)
+    bounds.push(crateBounds(r.bonusSupply!).translate(new Vector3(0, -3.8, 0)))
+    const p = new Vector3(6.9, -3.8, mid)
+    const delta = new Vector3()
+    for (let i = 1; i <= 360; i++) {
+      const a = (i * Math.PI) / 180
+      const x = 6.9 * Math.cos(a),
+        z = mid + 6.9 * Math.sin(a)
+      slide(p, delta.set(x - p.x, 0, z - p.z), 0.37, bounds)
+      expect(p.x).toBeCloseTo(x)
+      expect(p.z).toBeCloseTo(z)
+      expect(floorHeight(p.x, p.z, r.surfaces)).toBeCloseTo(-3.8)
+    }
+    for (const side of [-1, 1]) {
+      for (const z of [-3.4, 0, 3.4]) {
+        expect(floorHeight(side * 9, mid + z, r.surfaces)).toBeCloseTo(-3.8)
+      }
+    }
+  })
+
+  test('the overlook and ramp rails retain walkers and the solid planter has cut corners', () => {
+    const r = deck(8)[3]!
+    const { bounds } = roomBounds(r)
+    const mid = r.entryZ - 16
+    for (const s of [-1, 1]) {
+      const p = new Vector3(0, 0, mid + s * 13)
+      for (let i = 0; i < 30; i++) slide(p, new Vector3(0, 0, -s * 0.1), 0.37, bounds)
+      expect(Math.abs(p.z - mid)).toBeGreaterThan(11.5)
+      for (const dz of [-10, -6, -4, 4, 6, 10]) {
+        p.set(s * 8.5, floorHeight(s * 8.5, mid + dz, r.surfaces), mid + dz)
+        for (let i = 0; i < 30; i++) slide(p, new Vector3(-s * 0.1, 0, 0), 0.37, bounds)
+        expect(Math.abs(p.x)).toBeGreaterThan(7.6)
+      }
+      p.set(s * 4, -3.8, mid)
+      for (let i = 0; i < 50; i++) slide(p, new Vector3(-s * 0.1, 0, 0), 0.37, bounds)
+      expect(s * p.x).toBeCloseTo(1.88 + 0.37)
+    }
+    const solid = (x: number, z: number) => bounds.some((b) => b.containsPoint(new Vector3(x, -3.3, mid + z)))
+    expect(solid(0, 0)).toBe(true)
+    expect(solid(1.8, 0)).toBe(true)
+    expect(solid(1.8, 1.8)).toBe(false)
   })
 })
 

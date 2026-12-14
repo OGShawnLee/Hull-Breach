@@ -363,7 +363,7 @@ export class ShipAudio {
     this.setBed(ambientBed(kind, scenario, quarantine))
     this.setHeartbeat(heartbeatLevel(player.hp))
     // A tram or whisper can outlast a sector transition or a heal.
-    if (this.stinger && !canPlayStinger(this.stinger.name, kind, scenario)) release(this.stinger, 0.35)
+    if (this.stinger && !canPlayStinger(this.stinger.name, kind, scenario)) release(this.stinger, 2.2)
     const eligible = canWhisper(player.hp, scenario)
     if (this.whisper && !eligible) release(this.whisper, 0.2)
     if (!this.enabled || player.hp <= 0) return
