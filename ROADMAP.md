@@ -1,7 +1,7 @@
-# Hullbreach after v0.4
+# Hullbreach after v0.5
 
 - **Suit upgrades.** Mount optional armor at the two shoulder pivots in `PlayerMesh.mounts`. Keep the chest projector, Stasis gauge and health spine independent of the armor batch. Preserve the attachment transforms when swapping models.
 - **Additional weapons.** Implement `Weapon` in `src/game/Weapon.ts` or a sibling module. Supply a grip-relative model, recoil, input handling, `requestReload`, `syncAmmo`, reset and a `Shot` with origin, axis, spacing, speed and damage. Share the player's inventory and register the weapon in the equipment diamond. For a different firing pattern, replace the cutter's three offsets in `Combat.emit` with a list supplied by the weapon.
-- **Key items.** Connect door checks to the two reserved `Inventory.keyItems` slots. Increment the inventory revision when a key changes so the projected panel refreshes.
+- **Key items.** Extend the existing quarantine and console checks in `WorldStream.resolve` to consult the two reserved `Inventory.keyItems` slots. Increment the inventory revision when a key changes so the projected panel refreshes.
 - **GLB mesh swaps.** Add an async model factory at startup using Three.js's `GLTFLoader`. Replace the visual children of the current procedural groups. Preserve local joint pivots, the player grip, health cells, ammo display, muzzle and the enemy's six `userData.part` hitbox tags. Keep detachable limbs as independent nodes so `scene.attach` and reset still work.
-- **Deck variants.** Add an archetype to `LevelTypes`, a layout in `RoomTemplates` and matching geometry in `CorridorKit`. Extend `roomBounds` for new side passages. Preserve the socket dimensions and test that every spawn, case and approach remains reachable across seeds.
+- **Deck variants.** Add an archetype to `LevelTypes`, a layout in `RoomTemplates` and matching geometry in `Architecture` and `CorridorKit`. Extend `roomBounds` for new side passages. Preserve the socket dimensions and test that every spawn, case and approach remains reachable across seeds.

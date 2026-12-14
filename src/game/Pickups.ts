@@ -3,8 +3,8 @@ import type { EventBus } from '../core/EventBus'
 import { box, bronze, iron, trim } from '../graphics/Materials'
 import { pickup } from '../graphics/meshes/SupplyMesh'
 import type { CorridorKit } from '../graphics/meshes/CorridorKit'
-import { clearance, crateBounds, setObstacle } from '../physics/Collision'
-import type { PickupKind } from '../world/LevelTypes'
+import { clearance, crateBounds, setObstacle, floorHeight } from '../physics/Collision'
+import type { PickupKind, Surface } from '../world/LevelTypes'
 import type { Enemy } from './Enemy'
 import type { Actions, Player } from './Player'
 import { pickupKinds } from './Inventory'
@@ -40,12 +40,17 @@ export class Pickups {
     private readonly scene: T.Scene,
     private readonly boxes: T.Box3[],
     private readonly enemies: Enemy[],
+    private readonly surfaces: readonly Surface[],
     private readonly bus: EventBus
   ) {}
 
   attach(corridor: CorridorKit) {
     for (const item of corridor.supplies) {
       const bounds = crateBounds(item.data)
+      const y = floorHeight(item.root.position.x, item.root.position.z, corridor.level.surfaces)
+      bounds.translate(new T.Vector3(0, y, 0))
+      item.root.position.y = y
+      item.root.updateWorldMatrix(true, true)
       this.cases.push({ item, bounds, corridor })
       setObstacle(this.boxes, bounds, true)
     }
@@ -89,7 +94,7 @@ export class Pickups {
     drop.count = count
     drop.manualOnly = manualOnly
     drop.denied = false
-    drop.root.position.set(at.x, 0, at.z)
+    drop.root.position.set(at.x, floorHeight(at.x, at.z, this.surfaces), at.z)
     // Settle once in world space, with a small variation in the way each item lands.
     drop.root.rotation.y = 0.36 * Math.sin(at.x * 7 + at.z * 2)
     drop.root.visible = true
@@ -142,7 +147,7 @@ export class Pickups {
   private besideBody(enemy: Enemy) {
     // Prefer a clear patch beside the body so folded limbs don't cover the item.
     const origin = enemy.position.clone()
-    origin.y = 0.3
+    origin.y += 0.3
     const offset = this.delta.set(0.57, 0, 0).applyQuaternion(enemy.mesh.root.quaternion)
     for (const side of [1, -1]) {
       const candidate = origin.clone().addScaledVector(offset, side)
@@ -196,7 +201,8 @@ export class Pickups {
       d.mesh.rotation.x += 11 * dt
       d.mesh.rotation.z += 7 * dt
       d.life -= dt
-      if (d.life <= 0 || d.mesh.position.y < 0) d.mesh.visible = false
+      if (d.life <= 0 || d.mesh.position.y < floorHeight(d.mesh.position.x, d.mesh.position.z, this.surfaces))
+        d.mesh.visible = false
     }
     for (const d of this.drops) {
       if (!d.root.visible) continue
@@ -210,6 +216,7 @@ export class Pickups {
       if (player.inventory.open || distance > (actions.collect ? 1.85 : 0.83)) continue
       if (!actions.collect && (d.age < 0.32 || d.manualOnly)) continue
       if (clearance(this.foot, p, this.boxes) < this.foot.distanceTo(p) - 0.01) continue
+      if (actions.collect) actions.collect = false
       if (player.collect(d.kind, d.count)) d.root.visible = false
       else if (!d.denied || actions.collect) {
         this.bus.emit('inventoryFull')

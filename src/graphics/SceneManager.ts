@@ -280,15 +280,15 @@ export class SceneManager {
         .add(origin)
       if (length > 1.04) cam.layers.enable(suitLayer)
       else cam.layers.disable(suitLayer)
-      cam.position.y = T.MathUtils.clamp(cam.position.y, 0.24, 3.71)
+      cam.position.y = T.MathUtils.clamp(cam.position.y, position.y + 0.24, position.y + 3.71)
       // Reuse the suit lights for soft projector spill and a warm edge on the backplate.
       this.fill.position
         .copy(position)
         .addScaledVector(forward, blend(-1.18, 0.12))
         .addScaledVector(lateral, 1.04 * projection)
-      this.fill.position.y = blend(2.37, 1.76)
+      this.fill.position.y = position.y + blend(2.37, 1.76)
       this.rim.position.copy(position).addScaledVector(lateral, -1.27).addScaledVector(forward, -projection)
-      this.rim.position.y = blend(2.04, 2.52)
+      this.rim.position.y = position.y + blend(2.04, 2.52)
       this.rim.color.setHex(0xc47b59)
       this.rim.intensity = blend(0.66, 20)
       this.fill.intensity = blend(0.43, 8)
@@ -301,8 +301,8 @@ export class SceneManager {
   draw(t: number, dt: number, world: WorldStream) {
     const { active, next, locked } = world
     const { level } = active
-    const blackout = level.scenario === 'blackout'
-    this.sky.intensity = blackout ? 0.012 : 0.108
+    const blackout = level.scenario === 'blackout' && !active.devices?.power
+    this.sky.intensity = blackout ? 0.012 : active.devices?.power ? 0.24 : 0.108
     this.key.intensity = blackout ? 0.014 : 0.21
     this.fog.density =
       level.scenario === 'hull_stress'
@@ -313,7 +313,13 @@ export class SceneManager {
         ? 0.064
         : 0.055
     const connected = next.kit.root.visible
-    active.kit.update(t, this.camera.position.z, connected ? this.near : this.lamps, locked)
+    active.kit.update(
+      t,
+      this.camera.position.z,
+      connected ? this.near : this.lamps,
+      locked,
+      active.devices?.power
+    )
     if (connected)
       next.kit.update(t, this.camera.position.z, this.ahead, next.level.scenario === 'quarantine')
     this.dust.scale.set(level.width, level.height, level.bays * level.bayLength)

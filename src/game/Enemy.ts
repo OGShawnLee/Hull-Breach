@@ -1,8 +1,9 @@
 import * as T from 'three'
 import type { EventBus } from '../core/EventBus'
 import { EnemyMesh, type Part } from '../graphics/meshes/EnemyMesh'
-import { clearance, isPerimeter, slide } from '../physics/Collision'
+import { clearance, isPerimeter, slide, floorHeight } from '../physics/Collision'
 import { exitZ, type Room, type Spawn } from '../world/LevelTypes'
+import { gallery } from '../world/RoomTemplates'
 import type { Player } from './Player'
 import { stasisDuration, stasisScale } from './Stasis'
 
@@ -42,6 +43,7 @@ export class Enemy {
   reset() {
     this.mesh.reset()
     this.position.set(this.spawn.at[0], 0, this.spawn.at[1])
+    this.position.y = floorHeight(this.position.x, this.position.z, this.room.surfaces)
     this.mesh.root.rotation.y = 0
     this.hp = damageTable()
     this.side = 1
@@ -142,7 +144,7 @@ export class Enemy {
         } else if (!close || distance > range - 0.21) {
           moving = true
           // Head for the alcove mouth first when a side wall hides the target.
-          const { alcove, width, entryZ, bayLength } = this.room
+          const { sideRoom: alcove, width, entryZ, bayLength } = this.room
           if (alcove) {
             const edge = width / 2 - 0.56
             const inside = (x: number) => x * alcove.side > edge - 0.4
@@ -157,6 +159,21 @@ export class Enemy {
               )
             }
           }
+          // Approach the ramp mouth before turning toward someone on the opposite deck.
+          if (this.room.kind === 'cargo_bay') {
+            const here = entryZ - this.position.z,
+              goal = entryZ - player.position.z
+            const offAxis = Math.abs(this.position.x) > gallery.ramp - 0.48
+            if (here >= gallery.end && goal < gallery.end && offAxis)
+              d.set(-this.position.x, 0, entryZ - gallery.end - 0.82 - this.position.z)
+            else if (here <= gallery.lip && goal > gallery.lip && offAxis)
+              d.set(-this.position.x, 0, entryZ - gallery.lip + 0.9 - this.position.z)
+            else if (here >= gallery.top && goal < gallery.top && offAxis)
+              d.set(-this.position.x, 0, entryZ - gallery.top - 0.9 - this.position.z)
+            else if ((here > gallery.lip && here < gallery.end) || here < gallery.top)
+              d.x = T.MathUtils.clamp(player.position.x, -1.25, 1.25) - this.position.x
+          }
+          d.y = 0
           d.normalize()
           // Deflect around the near corners of cargo when it blocks a pursuit.
           for (let i = 0; i < boxes.length; i++) {
@@ -201,6 +218,7 @@ export class Enemy {
         }
       }
     }
+    this.position.y = floorHeight(this.position.x, this.position.z, this.room.surfaces)
     this.pace = T.MathUtils.damp(this.pace, moving ? 1 : 0, 13, dt)
     this.alert = T.MathUtils.damp(this.alert, this.active ? 1 : 0, 7, dt)
     // Lift, sweep through the damage frame, then recover.

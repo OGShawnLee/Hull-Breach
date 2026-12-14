@@ -1,7 +1,7 @@
 export type Point = readonly [x: number, z: number]
 
 export interface Crate {
-  style?: 'stack' | 'divider' | 'pillar'
+  style?: 'stack' | 'bed' | 'pod' | 'openPod'
   center: Point
   size: readonly [width: number, height: number, depth: number]
 }
@@ -54,11 +54,39 @@ export type Scenario = 'patrol' | 'blackout' | 'quarantine' | 'breathing_room' |
 export type Ship = Pick<Level, 'ship' | 'deck'>
 export const meridian: Ship = { ship: 'ASV MERIDIAN', deck: '07' }
 
+/** End heights correspond to the minimum and maximum coordinates on the given axis. */
+export type Surface = readonly [
+  minX: number,
+  maxX: number,
+  minZ: number,
+  maxZ: number,
+  yStart: number,
+  yEnd: number,
+  axis: 'x' | 'z'
+]
+export type Rail = readonly [x1: number, z1: number, x2: number, z2: number]
+export interface Branch {
+  side: -1 | 1
+  bay: number
+  depth: number
+  doorZ: number
+  windowZ?: number
+}
+export type Device = { at: Point; yaw: number } & (
+  | { kind: 'console'; link: 'exit' | 'side' | 'power' }
+  | { kind: 'fuse'; link: 'side' }
+  | { kind: 'arc' }
+)
 export interface Room extends Level {
   id: number
   kind: Archetype
   scenario: Scenario
-  alcove?: { side: 1 | -1; bay: number; depth: number }
+  alcove?: Branch
+  sideRoom?: Branch
+  surfaces?: readonly Surface[]
+  rails: readonly Rail[]
+  devices: readonly Device[]
+  rimSide?: 1 | -1
 }
 
 export const socket = { halfWidth: 1.7, height: 3.02, thickness: 0.36 }

@@ -6,6 +6,9 @@ import type { Enemy } from './Enemy'
 import type { Pickups } from './Pickups'
 import type { Shot } from './Weapon'
 import type { Actions, Player } from './Player'
+import { floorHeight } from '../physics/Collision'
+import type { Surface } from '../world/LevelTypes'
+import type { Interactables } from '../world/Interactables'
 import { StasisBolt } from './Stasis'
 
 interface Debris {
@@ -90,17 +93,29 @@ export class Combat {
   private readonly live: T.Object3D[] = []
   private readonly intersections: T.Intersection[] = []
 
+  private readonly devices = new Map<T.Object3D, Interactables>()
   private readonly surfaces = new Set<T.Object3D[]>()
 
   constructor(
     private readonly scene: T.Scene,
     private readonly camera: T.Camera,
     private readonly pickups: Pickups,
+    private readonly floors: readonly Surface[],
     private readonly bus: EventBus
   ) {
     this.sight = [laser(scene), laser(scene), laser(scene)]
 
     this.sight.forEach((s) => (s.root.visible = false))
+  }
+
+  registerDevices(room: Interactables) {
+    for (const target of room.targets) this.devices.set(target, room)
+    this.registerSurfaces(room.targets)
+  }
+
+  unregisterDevices(room: Interactables) {
+    for (const [obj, owner] of this.devices) if (owner === room) this.devices.delete(obj)
+    this.unregisterSurfaces(room.targets)
   }
 
   registerSurfaces(targets: T.Object3D[]) {
@@ -218,6 +233,7 @@ export class Combat {
     const hit = this.trace(pulse.root.position, pulse.direction, distance)
     if (hit) {
       this.targets.get(hit.object)?.freeze()
+      this.devices.get(hit.object)?.freeze(hit.object)
       pulse.reset()
       return
     }
@@ -273,6 +289,7 @@ export class Combat {
       const hit = this.trace(from, bolt.direction, next - bolt.travelled)
       if (hit) {
         if (this.targets.has(hit.object)) this.hit(hit, bolt.shot)
+        else if (this.devices.get(hit.object)?.shoot(hit.object)) this.burst(hit.point, false, 32)
         else if (!this.pickups.breakCase(hit.object)) {
           this.burst(hit.point, false, 5)
           this.bus.emit('impact')
@@ -309,15 +326,16 @@ export class Combat {
       d.velocity.y -= 11 * dt
       d.obj.position.addScaledVector(d.velocity, dt)
       d.obj.rotateX(d.tumble.x * dt).rotateZ(d.tumble.z * dt)
-      if (d.obj.position.y < 0.12 && d.limb) {
-        d.obj.position.y = 0.12
+      const floor = floorHeight(d.obj.position.x, d.obj.position.z, this.floors)
+      if (d.obj.position.y < floor + 0.12 && d.limb) {
+        d.obj.position.y = floor + 0.12
         d.obj.rotation.x = Math.PI / 2
         d.obj.rotation.z = 0
         d.velocity.multiplyScalar(0.25)
         d.tumble.setScalar(0)
         d.ttl = 0
       }
-      if (d.ttl <= 0 || d.obj.position.y < 0) {
+      if (d.ttl <= 0 || d.obj.position.y < floor) {
         if (!d.limb) this.recycleSpark(d.obj)
         this.debris.splice(i, 1)
       }

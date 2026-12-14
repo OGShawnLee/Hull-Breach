@@ -8,10 +8,12 @@ import type { Player, Actions } from '../game/Player'
 import { disposeTree } from '../graphics/Materials'
 import { CorridorKit } from '../graphics/meshes/CorridorKit'
 import { roomBounds, setObstacle } from '../physics/Collision'
-import { exitZ, socket, type Ship, type Room } from './LevelTypes'
+import { exitZ, socket, type Ship, type Room, type Surface } from './LevelTypes'
+import { Interactables } from './Interactables'
 import { ShipGenerator } from './ShipGenerator'
 
 interface LoadedRoom {
+  devices?: Interactables
   level: Room
   kit: CorridorKit
   collision: ReturnType<typeof roomBounds>
@@ -20,6 +22,7 @@ interface LoadedRoom {
 
 /** All scene and registry membership for a sector changes here, after combat. */
 export class WorldStream {
+  readonly surfaces: Surface[] = []
   readonly boxes: Box3[] = []
   readonly enemies: Enemy[] = []
   readonly pickups: Pickups
@@ -37,8 +40,8 @@ export class WorldStream {
     private readonly bus: EventBus,
     private readonly ship: Ship
   ) {
-    this.pickups = new Pickups(scene, this.boxes, this.enemies, bus)
-    this.combat = new Combat(scene, camera, this.pickups, bus)
+    this.pickups = new Pickups(scene, this.boxes, this.enemies, this.surfaces, bus)
+    this.combat = new Combat(scene, camera, this.pickups, this.surfaces, bus)
   }
 
   reset(seed: number, preview = false) {
@@ -56,6 +59,7 @@ export class WorldStream {
     const level = this.generator.next()
     const kit = new CorridorKit(level)
     const collision = roomBounds(level)
+    this.surfaces.push(...(level.surfaces ?? []))
     this.boxes.push(...collision.bounds)
     this.pickups.attach(kit)
     kit.root.visible = false
@@ -70,7 +74,12 @@ export class WorldStream {
     return { level, kit, collision, enemies }
   }
 
-  private unload({ kit, collision, enemies }: LoadedRoom) {
+  private unload({ kit, collision, enemies, devices, level }: LoadedRoom) {
+    for (const patch of level.surfaces ?? []) this.surfaces.splice(this.surfaces.indexOf(patch), 1)
+    if (devices) {
+      this.combat.unregisterDevices(devices)
+      for (const box of devices.solids) setObstacle(this.boxes, box, false)
+    }
     this.pickups.detach(kit)
     this.combat.unregisterSurfaces(kit.targets)
     kit.targets.length = 0
@@ -85,7 +94,11 @@ export class WorldStream {
   }
 
   private reveal(room: LoadedRoom) {
+    if (room.devices) return
     room.kit.prepare(true)
+    room.devices = new Interactables(room.kit.root, room.level, this.bus)
+    this.boxes.push(...room.devices.solids)
+    this.combat.registerDevices(room.devices)
     room.kit.root.visible = true
     this.combat.registerSurfaces(room.kit.targets)
   }
@@ -99,15 +112,22 @@ export class WorldStream {
     this.boxes.push(collision.back)
     this.pickups.activate(level.id, exitZ(level))
     for (const enemy of enemies) enemy.dormant = preview
-    this.locked = level.scenario === 'quarantine' && enemies.some((e) => !e.dead)
-    if (this.locked) this.bus.emit('quarantine')
+    const quarantine = level.scenario === 'quarantine' && enemies.some((e) => !e.dead)
+    this.locked = quarantine || !!this.active.devices?.exitLocked
+    if (quarantine) this.bus.emit('quarantine')
     if (level.scenario === 'hull_stress') this.bus.emit('stress')
+  }
+
+  interact(dt: number, p: Player, actions: Actions) {
+    this.active.devices?.update(dt, p, actions, this.boxes)
+    this.next.devices?.update(dt, p, actions, this.boxes)
   }
 
   resolve(dt: number, player: Player, actions: Actions, state: GameState) {
     this.next.kit.prepare()
     const { level, kit, collision, enemies } = this.active
-    if (this.locked && enemies.every((e) => e.dead)) {
+    const quarantine = level.scenario === 'quarantine' && enemies.some((e) => !e.dead)
+    if (this.locked && !quarantine && !this.active.devices?.exitLocked) {
       this.locked = false
       this.bus.emit('unlock')
     }
@@ -127,7 +147,7 @@ export class WorldStream {
       this.progress = Math.min(1, this.progress + dt * 1.55)
       collision.slideDoor(this.progress)
     }
-    kit.door.set(this.progress, this.locked, state.elapsed)
+    kit.door.set(this.progress, this.locked, state.elapsed, !quarantine && this.locked)
     // Wait for the 2.15 m camera boom and its near plane to clear the seal.
     if (this.progress < 1 || dz > -2.55) return
 

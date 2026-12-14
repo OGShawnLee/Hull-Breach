@@ -1,5 +1,5 @@
 import { Box3, Mesh, Ray, Matrix4, Vector3 } from 'three'
-import { exitZ, socket, type Room, type Crate, type Level } from '../world/LevelTypes'
+import { exitZ, socket, type Surface, type Room, type Crate, type Level } from '../world/LevelTypes'
 
 const ray = new Ray()
 const contact = new Vector3()
@@ -42,13 +42,23 @@ export function indexSurface(mesh: Mesh) {
   }
 }
 
+/** Piecewise planar deck. Unspecified patches, including the door sockets, are at zero. */
+export function floorHeight(x: number, z: number, surfaces: readonly Surface[] = []) {
+  for (const [x0, x1, z0, z1, start, end, axis] of surfaces) {
+    if (x < x0 || x > x1 || z < z0 || z > z1) continue
+    const fraction = axis === 'z' ? (z - z0) / (z1 - z0) : (x - x0) / (x1 - x0)
+    return start + (end - start) * fraction
+  }
+  return 0
+}
+
 /** The body position is at the feet. Slide along each unobstructed axis. */
 export function slide(p: Vector3, delta: Vector3, radius: number, boxes: readonly Box3[]) {
   for (const axis of ['x', 'z'] as const) {
     if (!delta[axis]) continue
     p[axis] += delta[axis]
     for (const { min, max } of boxes) {
-      if (min.y >= p.y + 1.9) continue
+      if (min.y >= p.y + 1.9 || max.y < p.y - 0.04) continue
       if (p.x <= min.x - radius || p.x >= max.x + radius || p.z <= min.z - radius || p.z >= max.z + radius)
         continue
       p[axis] = delta[axis] > 0 ? min[axis] - radius : max[axis] + radius
@@ -73,6 +83,10 @@ export function crateBounds({ center: [x, z], size: [w, h, d] }: Crate) {
 }
 
 const perimeter = new WeakSet<Box3>()
+export function boundary(box: Box3) {
+  perimeter.add(box)
+  return box
+}
 export function isPerimeter(box: Box3) {
   return perimeter.has(box)
 }
@@ -100,7 +114,7 @@ export function levelBounds(level: Level) {
 
 /** Each room owns its exit jambs. Only the current room needs a solid rear seal. */
 export function roomBounds(room: Room) {
-  const { width, height, entryZ, alcove, bayLength } = room
+  const { width, height, entryZ, sideRoom: alcove, bayLength } = room
   const end = exitZ(room),
     side = width / 2 - 0.56
   const bounds: Box3[] = []
@@ -113,8 +127,16 @@ export function roomBounds(room: Room) {
   for (const s of [-1, 1]) {
     const edge = (x: number, z1: number, z2: number) => wall(s < 0 ? -x - 1 : x, s < 0 ? -x : x + 1, z1, z2)
     if (alcove && s === alcove.side) {
-      const near = entryZ - alcove.bay * bayLength,
-        far = near - bayLength
+      const near = (alcove.windowZ ?? alcove.doorZ) + bayLength / 2,
+        far = alcove.doorZ - bayLength / 2
+      const left = s * side
+      const jamb = (z0: number, z1: number) => wall(left - 0.11, left + 0.11, z0, z1)
+      jamb(far, alcove.doorZ - 1.14)
+      jamb(alcove.doorZ + 1.14, alcove.doorZ + 2)
+      if (alcove.windowZ !== undefined) {
+        jamb(alcove.windowZ - 2, near).max.y = 0.94
+        jamb(alcove.windowZ - 2, near).min.y = 2.6
+      }
       edge(side, near, entryZ)
       edge(side, end, far)
       edge(side + alcove.depth, far, near)
@@ -130,6 +152,22 @@ export function roomBounds(room: Room) {
   for (const z of [end, entryZ])
     wall(-socket.halfWidth, socket.halfWidth, z - socket.thickness / 2, z + socket.thickness / 2).min.y =
       socket.height
+  for (const [x1, z1, x2, z2] of room.rails) {
+    const n = Math.ceil(Math.max(Math.abs(x2 - x1), Math.abs(z2 - z1)) / 1.5)
+    for (let i = 0; i < n; i++) {
+      const x = x1 + ((x2 - x1) * i) / n,
+        z = z1 + ((z2 - z1) * i) / n
+      const a = x1 + ((x2 - x1) * (i + 1)) / n,
+        b = z1 + ((z2 - z1) * (i + 1)) / n
+      const rail = wall(
+        Math.min(x, a) - 0.06,
+        Math.max(x, a) + 0.06,
+        Math.min(z, b) - 0.06,
+        Math.max(z, b) + 0.06
+      )
+      rail.max.y = Math.max(floorHeight(x, z, room.surfaces), floorHeight(a, b, room.surfaces)) + 1.08
+    }
+  }
   const leaves = [-1, 1].map(() => wall(0, 0, end - 0.14, end + 0.14))
   function slideDoor(open: number) {
     const half = socket.halfWidth

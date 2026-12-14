@@ -49,7 +49,7 @@ export class ShipGenerator {
     const enemies: Spawn[] = Array.from({ length: count }, (_, i) => ({
       at: [
         (rand() - 0.5) * (kind === 'med_ward' ? 0.16 : 0.56),
-        entryZ - (id === 1 ? 17.4 : 8 + i * 5 + rand() * 2),
+        entryZ - (id === 1 ? 17.4 : (kind === 'cargo_bay' ? 21 : 8) + i * 5 + rand() * 2),
       ],
       speed: 1.32 + pressure * 0.85 + rand() * 0.22,
       wakeDistance: (scenario === 'hull_stress' ? 10 : 7.5) + pressure * 2,
@@ -68,16 +68,19 @@ export class ShipGenerator {
       supplyDensity: rest ? 1 : 0.62 - pressure * 0.22,
       supplyDrops: rest ? ['med', 'plasma', 'stasis'] : ['plasma', rand() < 0.5 ? 'stasis' : 'med', 'med'],
     }
-    if (plan.alcove) {
-      const { side, depth, bay } = plan.alcove
-      const x = side * (plan.width / 2 + depth - 1.15),
-        z = entryZ - (bay + 0.5) * plan.bayLength
-      if (!rest && rand() < 0.5) {
-        const ambush = enemies[count - 1]!
-        ambush.at = [x, z]
-        ambush.wakeDistance = 6.9
-      } else
-        room.bonusSupply = { center: [x, z], size: [0.82, 0.49, 0.68], drop: rand() < 0.5 ? 'med' : 'stasis' }
+    if (plan.sideRoom) {
+      const { side, depth, doorZ } = plan.sideRoom
+      room.bonusSupply = {
+        center: [side * (plan.width / 2 + depth - 1.38), doorZ],
+        size: [0.82, 0.49, 0.68],
+        drop: kind === 'med_ward' ? 'med' : rand() < 0.5 ? 'med' : 'stasis',
+      }
+    } else if (kind === 'reactor_walkway') {
+      room.bonusSupply = {
+        center: [1.02, entryZ - 6],
+        size: [0.82, 0.49, 0.68],
+        drop: rest ? 'med' : 'stasis',
+      }
     }
     this.entry = exitZ(room)
     return room

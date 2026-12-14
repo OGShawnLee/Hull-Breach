@@ -32,6 +32,7 @@ export class Bulkhead {
   readonly root: T.Group
   private readonly leaves: T.Group[] = []
   private readonly strips = new T.MeshBasicMaterial()
+  private readonly override: T.Mesh
   private readonly warning: T.Mesh
   private readonly ready: T.Mesh
   private readonly halos: T.Sprite[] = []
@@ -91,6 +92,7 @@ export class Bulkhead {
     batch(frame)
     const head = sectorLabel(room.id)
     panel(g, stencil(head, rear ? '#65807f' : '#c3d9d7', 3.45), 0, y + 0.39, 0.302, 1.44, 0.43)
+    this.override = panel(g, stencil('BALCONY CONSOLE', '#ffbc6d', 8.4), 0, y + 0.132, 0.302, 2.35, 0.234)
     this.warning = panel(g, stencil('QUARANTINE', '#ff9365', 6.9), 0, y + 0.132, 0.302, 1.87, 0.226)
     this.ready = panel(
       g,
@@ -104,8 +106,9 @@ export class Bulkhead {
     this.set(rear ? 1 : 0, false, 0)
   }
 
-  set(open: number, locked: boolean, t: number) {
-    this.warning.visible = locked
+  set(open: number, locked: boolean, t: number, override = false) {
+    this.override.visible = override
+    this.warning.visible = locked && !override
     this.ready.visible = !locked && open < 0.05
     this.strips.color.setHex(this.rear ? 0x344348 : locked ? 0xff632c : cyan)
     if (locked) this.strips.color.multiplyScalar(0.64 + 0.32 * Math.sin(t * 6))

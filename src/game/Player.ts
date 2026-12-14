@@ -1,9 +1,9 @@
 import * as T from 'three'
 import { PlayerMesh } from '../graphics/meshes/PlayerMesh'
-import { clearance, slide } from '../physics/Collision'
+import { clearance, slide, floorHeight } from '../physics/Collision'
 import type { Input } from '../core/Input'
 import type { EventBus } from '../core/EventBus'
-import type { PickupKind, Point } from '../world/LevelTypes'
+import type { PickupKind, Point, Surface } from '../world/LevelTypes'
 import { PlasmaCutter, type Weapon } from './Weapon'
 import type { Enemy } from './Enemy'
 import { Stasis } from './Stasis'
@@ -136,7 +136,14 @@ export class Player {
     this.bus.emit('hurt')
   }
 
-  update(dt: number, t: number, input: Input, boxes: readonly T.Box3[], enemies: Enemy[]): Actions {
+  update(
+    dt: number,
+    t: number,
+    input: Input,
+    boxes: readonly T.Box3[],
+    enemies: Enemy[],
+    surfaces: readonly Surface[]
+  ): Actions {
     this.immunity -= dt
     const inv = this.inventory
     const toggled = input.pressed('Tab', 'KeyI')
@@ -186,6 +193,7 @@ export class Player {
     const px = this.position.x,
       pz = this.position.z
     slide(this.position, d, 0.37, boxes)
+    this.position.y = floorHeight(this.position.x, this.position.z, surfaces)
     const dist = Math.hypot(this.position.x - px, this.position.z - pz)
     const before = this.stride
     this.stride += dist * (sprint ? 2.6 : 3.25)

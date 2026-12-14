@@ -1,8 +1,8 @@
 # Hullbreach
 
-**v0.4 · Third-person survival horror · ASV Meridian, Deck 07**
+**v0.5 · Third-person survival horror · ASV Meridian, Deck 07**
 
-How many sectors can you cross before the ship catches up? Each run rearranges the rooms, supplies and emergencies on an endless deck. Your brightest light draws them closer, and opening your inventory gives them time to catch up.
+How many sectors can you cross before the ship catches up? Follow the exposed hull rim, climb above the cargo stacks and pick your way across the ship’s reactor shaft. Each run rearranges rooms, supplies and emergencies on an endless deck. Your brightest light draws them closer, and opening your inventory gives them time to catch up.
 
 ![A creature closes in behind the translucent inventory while the player looks at a Med Pack](docs/screenshots/live-inventory.jpg)
 
@@ -19,7 +19,7 @@ bun install
 bun run dev
 ```
 
-Open the local address Vite prints and select **Start Game**. Follow the passage toward the numbered bulkhead. Cyan means you can cross. Amber means you have to clear the room. For your first run, look left by the first cargo stack. The small case with a green latch holds six spare rounds.
+Open the local address Vite prints and select **Start Game**. Follow the passage toward the numbered bulkhead. Cyan means you can cross. An amber door names the remaining lock. For your first run, look left by the first cargo stack. The small case with a green latch holds six spare rounds.
 
 | Start screen | Mission briefing |
 | --- | --- |
@@ -37,6 +37,7 @@ Move the mouse across the menus to see the layers shift. Select **Back** or pres
 | Rotate the cutter | **Q** or **Space** | **Space** uses the selected item |
 | Cast Stasis | While aiming, press **C** or **middle mouse** | — |
 | Stomp | Face a nearby case, crawler or body and press **F** | — |
+| Operate a console | **E** near a cyan screen | — |
 | Open bulkhead | Approach a cyan door or press **E** within 4.4 metres | — |
 | Collect or drop | Walk over a pickup or press **E** nearby | **X** drops the selected item or whole stack |
 | Reload or use | **R** reloads | **Enter** or **Space** uses a pack or reloads from Plasma Energy |
@@ -121,7 +122,7 @@ A reload takes **1.34 seconds**. The cutter draws only what it needs from the re
 
 ### Crossing a bulkhead
 
-Every sector ends at a sliding door. The stencil matches the **DECK 07 · SEC XX** readout on your suit projection. If you see amber strips and hear a klaxon, the sector is under **quarantine**. Hunt down the remaining creatures in that room. A chime and cyan lights signal that the lock has released.
+Every sector ends at a sliding door. The stencil matches the **DECK 07 · SEC XX** readout on your suit projection. If the door reads **QUARANTINE** and you hear a klaxon, the sector is under **quarantine**. Hunt down the remaining creatures in that room. Cargo has a second lock at the balcony console. A chime and cyan lights signal that all locks have released.
 
 | Quarantine | Clear to cross |
 | --- | --- |
@@ -131,6 +132,30 @@ Opening a door exposes you to the next room. Finish crossing and the rear seal c
 
 ![The suit projection in a quiet maintenance junction showing Deck 07 and sector 04](docs/screenshots/sector-inventory.jpg)
 
+### Engineering systems
+
+The first passage opens onto the ship’s core. Look beyond the waist-high rail for stacked service galleries and the lights of distant towers. **E** at the rim terminal restores work lighting. The rails keep you on deck while you look down.
+
+![A cyan rim lighting console beside the open hull](docs/screenshots/core-rim.jpg)
+
+**Cargo bay.** Take the short ramp up from the bulkhead. Follow the cyan floor arrows to **EXIT CONTROL** on the 2.4 m balcony and press **E**. Find the second ramp between the handrails. It descends to the warehouse floor. Creatures can follow you up both ramps.
+
+| Exit control | Lower floor |
+| --- | --- |
+| ![The raised booth and the release terminal on the balcony](docs/screenshots/balcony.jpg) | ![An elevated view down the cargo ramp toward the lower stacks](docs/screenshots/warehouse.jpg) |
+
+**Pharmacy and maintenance.** Look through the broken ward window for a yellow fuse. Shoot the fuse with the cutter to raise the nearby pharmacy hatch. In maintenance, press **E** at the service hatch console. Both branches hold extra supplies. Neither is required to leave the sector.
+
+| Observation ward | Pharmacy relay |
+| --- | --- |
+| ![Surgical beds and articulated lamp arms in an illuminated ward](docs/screenshots/ward.jpg) | ![Aiming through the broken observation window at the fuse](docs/screenshots/fuse.jpg) |
+
+**Reactor walkway.** The grated path passes a rotating turbine over an 18 m drop. An energized arc gate costs 40 HP per contact. Aim into the arcs and press **C** or **middle mouse**. When the gate turns cyan, sprint through. The mechanism runs at one-quarter speed for five seconds and the arcs retract overhead. An empty cell takes 22 seconds to recharge.
+
+| Energized | Under Stasis |
+| --- | --- |
+| ![Orange arcs across the grated catwalk](docs/screenshots/arc.jpg) | ![Cyan lights and particles around the clear crossing](docs/screenshots/arc-slow.jpg) |
+
 ### Replay a route
 
 The pause and **Signal Lost** screens show the run seed. To retrace a route, append `?seed=8` to the local URL, or substitute your own seed, then load the page and start. **Restart** or **Enter** after death always rolls a fresh seed. The layout and encounters repeat for a given seed. Your timing still determines when creatures wake up.
@@ -139,21 +164,21 @@ On seed **8**, these are the first five sectors. On other runs, a room can draw 
 
 | Sector | Room | What to expect on this seed |
 | --- | --- | --- |
-| 01 | Engineering corridor | A patrol in a narrow service run. Check the green latches before moving on. |
-| 02 | Cargo bay | Quarantine. Use the outer lanes around the stacked containers to break sightlines. |
-| 03 | Med ward | Blackout. Sweep the gaps between partitions with the suit light. |
-| 04 | Maintenance junction | A breathing room. Check the left alcove and take time to reload and heal. |
-| 05 | Reactor walkway | Hull stress. Listen for the hull groan as amber light pulses over the grates. |
+| 01 | Engineering corridor | Patrol along the open core rim. Try the lighting console on the right. |
+| 02 | Cargo bay | Quarantine. Use the right-hand balcony console and clear the room. |
+| 03 | Med ward | Blackout. The pharmacy window is on the right. |
+| 04 | Maintenance junction | A breathing room. Open the left service hatch and take time to reload and heal. |
+| 05 | Reactor walkway | Hull stress. Save a Stasis charge for the gate. |
 
 | Cargo bay | Blacked-out ward |
 | --- | --- |
-| ![Stacked containers with supply cases along the central lane](docs/screenshots/cargo-bay.jpg) | ![The suit beam catches a creature between medical screens](docs/screenshots/blackout.jpg) |
+| ![Stacked containers with supply cases along the central lane](docs/screenshots/cargo-bay.jpg) | ![A stalker emerges in the darkened ward](docs/screenshots/blackout.jpg) |
 | **Maintenance junction** | **Reactor walkway** |
-| ![A striped threshold leads to a recessed service bay](docs/screenshots/alcove.jpg) | ![Reactor pillars flank a grated walkway in amber fog](docs/screenshots/reactor.jpg) |
+| ![An open service hatch reveals a bonus case](docs/screenshots/alcove.jpg) | ![A turbine turns beside the suspended walkway](docs/screenshots/reactor.jpg) |
 
 ![The end of a run showing sectors cleared, creatures eliminated and the seed](docs/screenshots/signal-lost.jpg)
 
-## How v0.4 plays
+## How v0.5 plays
 
 The strongest moment in this build is deciding whether there's time to heal. The glowing spine tells you how badly you're hurt without taking your eyes off the passage. Getting the pack means lowering the cutter and looking away. The short walk back behind a crate suddenly matters.
 
@@ -163,7 +188,7 @@ The rooms share a central route and a single enemy type. The weapon diamond hold
 
 ## Build and verify
 
-Bun runs Vite and the TypeScript checks. Three.js is the only runtime package. The game builds its meshes, worn surfaces, signs and holograms in code. Web Audio synthesises the hull drone, impacts and interface sounds. The JPEGs in [docs/screenshots](docs/screenshots/) illustrate this guide only. Some equipment and combat close-ups come from v0.3 or staged game states. The current route and door sequence use seed 8.
+Bun runs Vite and the TypeScript checks. Three.js is the only runtime package. The game builds its meshes, worn surfaces, signs and holograms in code. Web Audio synthesises the hull drone, impacts and interface sounds. The JPEGs in [docs/screenshots](docs/screenshots/) illustrate this guide only. Some close-ups are from earlier versions or staged game states. The walkthrough uses seed 8, with seed 13 for the illuminated ward.
 
 ```sh
 bun test

@@ -1,5 +1,6 @@
 import * as T from 'three'
-import { indexSurface } from '../../physics/Collision'
+import { branch, deck, grating, handrails, medical, shaft, turbine } from './Architecture'
+import { floorHeight, indexSurface } from '../../physics/Collision'
 import { exitZ, type Crate, type Room } from '../../world/LevelTypes'
 import { generateSupplies } from '../../world/Supplies'
 import { Bulkhead, stencil } from './Bulkhead'
@@ -124,33 +125,13 @@ function obstacle(parent: T.Group, crate: Crate) {
           )
       }
     }
-  } else if (style === 'divider') {
-    box(g, 0xb9ceca, 0, h / 2, 0, w, h, d)
-    for (const s of [-1, 1]) {
-      box(g, 0x456567, 0, 0.58, s * (d / 2 + 0.005), w, 1.12, 0.02)
-      box(g, rubber, s * (w / 2 - 0.04), h / 2, 0, 0.08, h, d + 0.1)
-      box(g, light(0x92b7b6), 0, h - 0.22, s * (d / 2 + 0.015), w - 0.3, 0.026, 0.02)
-      for (const [dx, dy] of [
-        [0.38, 0.105],
-        [0.105, 0.38],
-      ] as const)
-        box(g, 0x994238, 0, 1.66, s * (d / 2 + 0.015), dx, dy, 0.03)
-    }
-  } else {
-    rod(g, iron, 0, h / 2, 0, w * 0.5, h, 10)
-    for (let i = 0; i < 9; i++) {
-      const y = 0.31 + (i * (h - 0.62)) / 8
-      rod(g, dark, 0, y, 0, w * 0.56, 0.28, 10)
-      rod(g, light(0x995332), 0, y + 0.17, 0, w * 0.52, 0.052, 10)
-    }
-    for (const s of [-1, 1]) box(g, bronze, s * 0.5, h / 2, d * 0.4, 0.11, h, 0.11)
-  }
+  } else medical(g, style)
   batch(g)
   return g
 }
 
 function decorate(g: T.Group, level: Room, i: number) {
-  const { kind, height: h, width, alcove } = level
+  const { kind, height: h, width, sideRoom } = level
   const a = width / 2
   if (kind === 'cargo_bay') {
     for (const s of [-1, 1]) {
@@ -160,8 +141,14 @@ function decorate(g: T.Group, level: Room, i: number) {
         box(g, trim, s * (4.2 + j * 0.3), 0.006, 1.4, 0.14, 0.012, 0.38).rotation.y = 0.52
     }
     if (i % 2 === 1) box(g, bronze, 0, h - 1.54, 0, 9.2, 0.53, 0.54)
+    if (i >= 4)
+      for (const s of [-1, 1]) {
+        box(g, light(0x5b8789), s * (a - 0.7), 4.17, 0, 0.08, 0.077, 3.34)
+        box(g, iron, s * (a - 0.55), 4.35, 0, 0.44, 0.18, 4)
+      }
   } else if (kind === 'med_ward') {
     for (const s of [-1, 1]) {
+      if (sideRoom?.side === s && (i === sideRoom.bay || i === sideRoom.bay - 1)) continue
       box(g, 0xadbfbe, s * (a - 0.4), 0.98, 0, 0.21, 1.9, 3.5)
       box(g, 0x374c4c, s * (a - 0.53), 1.39, 0, 0.07, 0.24, 3.52)
       box(g, 0x809291, s * 1.23, h - 0.34, 0, 0.23, 0.15, 4)
@@ -176,29 +163,6 @@ function decorate(g: T.Group, level: Room, i: number) {
         3.3
       )
     }
-  } else if (kind === 'reactor_walkway') {
-    for (let j = -9; j <= 9; j++) box(g, iron, 0, -0.036, j * 0.21, 3.34, 0.072, 0.109)
-    for (const s of [-1, 1]) {
-      box(g, bronze, s * 1.64, 0, 0, 0.09, 0.033, 4)
-      box(g, light(0x9b532a), s * 0.92, -0.44, 0, 0.05, 0.08, 3.65)
-      rod(g, bronze, s * (a - 0.48), h * 0.67, 0, 0.36, 4).rotation.x = Math.PI / 2
-      for (const j of [-1, 1]) rod(g, dark, s * (a - 0.48), h * 0.67, j, 0.42, 0.18).rotation.x = Math.PI / 2
-    }
-  } else if (kind === 'maintenance_junction' && alcove && alcove.bay === i) {
-    const { side: s, depth } = alcove
-    const x = s * (a + depth / 2 - 0.3)
-    box(g, dark, x, -0.12, 0, depth + 0.62, 0.24, 4)
-    box(g, iron, x, h, 0, depth + 0.62, 0.16, 4)
-    for (const d of [-1, 1]) {
-      box(g, dark, x, h / 2, d * 2, depth + 0.62, h, 0.26)
-      box(g, bronze, s * (a - 0.5), h / 2, d * 1.82, 0.31, h, 0.22)
-      for (let j = 0; j < 5; j++) box(g, iron, x, 0.5 + j * 0.19, d * 1.81, depth, 0.08, 0.08)
-    }
-    box(g, iron, s * (a + depth), h / 2, 0, 0.2, h, 4)
-    pipes(g, s, a + depth, h, 4)
-    box(g, light(amber), s * (a + depth - 0.46), 2.3, 0, 0.075, 0.069, 2.75)
-    for (let j = -2; j <= 2; j++)
-      box(g, 0xc88a56, s * (a - 0.65), 0.01, j * 0.39, 0.72, 0.02, 0.14).rotation.y = -s * 0.32
   }
 }
 
@@ -214,11 +178,11 @@ function reflection(g: T.Group, x: number, z: number, color: number, length: num
   panel(g, mat, x, 0.014, z + length / 2, 1.9, length).rotation.x = -Math.PI / 2
 }
 
-function flooring(g: T.Group, a: number, l: number, index: number, grates: boolean) {
-  box(g, rubber, 0, grates ? -0.82 : -0.13, 0, a * 2, 0.18, l)
+function flooring(g: T.Group, a: number, l: number, index: number) {
+  box(g, rubber, 0, -0.13, 0, a * 2, 0.18, l)
   for (let j = 0; j < 4; j++) {
     const z = ((j - 1.5) * l) / 4
-    if (!grates) box(g, j % 2 ? 0x4c504e : 0x434746, 0, -0.052, z, 2.72, 0.1, l / 4 - 0.018)
+    box(g, j % 2 ? 0x4c504e : 0x434746, 0, -0.052, z, 2.72, 0.1, l / 4 - 0.018)
     for (const s of [-1, 1]) {
       box(g, iron, (s * (a + 1.61)) / 2, -0.058, z, a - 1.61, 0.11, l / 4 - 0.025)
       box(g, dark, s * 1.2, 0, z, 0.115, 0.008, 0.32)
@@ -302,6 +266,7 @@ export class CorridorKit {
 
   private rear!: Bulkhead
   door!: Bulkhead
+  private rotor?: T.Group
   private readonly assembly = this.build()
   private ready = false
   private readonly sections: T.Group[] = []
@@ -326,6 +291,25 @@ export class CorridorKit {
       this.index(this.sections[i]!)
       yield
     }
+    for (const patch of level.surfaces ?? []) {
+      const g = group(this.root)
+      deck(g, patch)
+      batch(g)
+      this.index(g)
+      yield
+    }
+    if (level.rails.length || level.sideRoom) {
+      const g = group(this.root)
+      if (level.rails.length) handrails(g, level)
+      if (level.sideRoom) branch(g, level)
+      batch(g)
+      this.index(g)
+      yield
+    }
+    if (level.kind === 'reactor_walkway') {
+      this.rotor = turbine(this.root, level.entryZ - 11.5)
+      yield
+    }
     for (const crate of level.crates) {
       const prop = obstacle(this.root, crate)
       this.props.push(prop)
@@ -333,7 +317,12 @@ export class CorridorKit {
       yield
     }
     this.door = new Bulkhead(this.root, level)
-    this.door.set(0, level.scenario === 'quarantine', 0)
+    this.door.set(
+      0,
+      level.scenario === 'quarantine' || level.kind === 'cargo_bay',
+      0,
+      level.kind === 'cargo_bay' && level.scenario !== 'quarantine'
+    )
     this.index(this.door.root)
     yield
     this.rear = new Bulkhead(this.root, level, true)
@@ -372,20 +361,26 @@ export class CorridorKit {
 
   private bay(i: number) {
     const { bayLength: l, height: h, width, emergencyBays, entryZ } = this.level
-    const { scenario, kind, alcove } = this.level
+    const { scenario, kind, sideRoom, rimSide } = this.level
     const blackout = scenario === 'blackout'
     const warm = scenario === 'hull_stress' || emergencyBays.includes(i)
     const z = entryZ - (i + 0.5) * l
     const a = width / 2
     const g = group(this.root, 0, 0, z)
     this.sections.push(g)
-    flooring(g, a, l, i, kind === 'reactor_walkway')
+    const catwalk = kind === 'reactor_walkway'
+    if (catwalk) grating(g)
+    else flooring(g, a, l, i)
     decorate(g, this.level, i)
     box(g, dark, 0, h, 0, width, 0.23, l)
     box(g, iron, 0, h - 0.21, l / 2, width, 0.36, 0.45)
     box(g, rubber, 0, h - 0.25, l / 2, width, 0.38, 0.22)
     for (const s of [-1, 1]) {
-      if (alcove?.side === s && alcove.bay === i) continue
+      if (sideRoom?.side === s && (sideRoom.bay === i || sideRoom.windowZ === z)) continue
+      if (catwalk || (rimSide === s && i > 0 && i < this.level.bays - 1)) {
+        shaft(g, i, s, catwalk ? 1.74 : a - 0.2)
+        continue
+      }
       box(g, dark, s * a, h / 2, 0, 0.16, h, l)
       pipes(g, s, a, h, l)
       rib(g, a, h, l / 2, s, warm)
@@ -413,7 +408,8 @@ export class CorridorKit {
       }
     }
     const color = warm ? 0xc17754 : kind === 'med_ward' ? 0xdaf6ff : 0x9ac5c4
-    const y = Math.min(4.8, h - 0.53)
+    const floor = floorHeight(0, z, this.level.surfaces)
+    const y = Math.min(4.8 + floor, h - 0.53)
     if (y < h - 0.54) for (const s of [-1, 1]) rod(g, trim, s * 0.92, (h + y) / 2, 0, 0.03, h - y)
     box(g, rubber, 0, y + 0.17, 0, 2.31, 0.32, 0.84)
     box(g, trim, 0, y + 0.04, 0, 2.17, 0.08, 0.71)
@@ -434,7 +430,7 @@ export class CorridorKit {
     mist.forceSinglePass = true
     panel(g, mist, 0, y / 2, 0, 5.6, y)
     this.fixtures.push({ at: new V(0, y - 0.33, z), color, bulb, halo, warm, mist })
-    if (!blackout) reflection(g, 0, -0.5, color, 5.2)
+    if (!blackout && !catwalk && !floor) reflection(g, 0, -0.5, color, 5.2)
     batch(g, (p, c) => {
       const side = Math.abs(p.x)
       const f = 0.36 + 0.64 * Math.max(0, 1 - Math.abs(p.z) / 2.42)
@@ -452,10 +448,14 @@ export class CorridorKit {
     })
   }
 
-  update(t: number, camZ: number, lights: T.PointLight[], locked: boolean) {
+  update(t: number, camZ: number, lights: T.PointLight[], locked: boolean, power = false) {
     for (const light of lights) light.intensity = 0
     if (!this.root.visible) return
-    const { scenario } = this.level
+    if (this.rotor) {
+      this.rotor.rotation.y = t * 0.28
+      this.rotor.updateMatrixWorld(true)
+    }
+    const scenario = power ? 'patrol' : this.level.scenario
     const center = Math.floor((this.level.entryZ - camZ) / this.level.bayLength)
     const first = Math.max(0, Math.min(this.fixtures.length - lights.length, center - 1))
     // Skip distant scenery hidden in fog. Leave collision and ray targets intact.
@@ -497,13 +497,15 @@ export class CorridorKit {
         lamp.position.copy(f.at)
         lamp.color.setHex(f.color)
         lamp.intensity =
+          (power ? 1.9 : 1) *
           (this.level.kind === 'reactor_walkway'
             ? 5
             : this.level.kind === 'cargo_bay'
             ? 17
             : f.warm
             ? 5.2
-            : 8.4) * intensity
+            : 8.4) *
+          intensity
       }
     })
   }

@@ -12,6 +12,9 @@ export interface Events {
   stress: void
   bulkhead: void
   seal: void
+  fuse: void
+  console: void
+  arc: void
   reload: void
   stasisCast: void
   stasisHit: void

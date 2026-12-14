@@ -13,7 +13,7 @@ const controls = [
   ['Q / Space', 'Rotate barrel'],
   ['C / MMB', 'Cast Stasis while aiming'],
   ['F', 'Stomp crate or downed enemy'],
-  ['E', 'Collect supply / open bulkhead'],
+  ['E', 'Use console / door / collect'],
   ['Tab / I', 'Open RIG Inventory'],
   ['R', 'Reload'],
   ['Esc', 'Pause'],
@@ -119,9 +119,9 @@ export class Overlay {
         </div>
         <div class="brief">
           <h3>Deck ${level.deck} &nbsp; / &nbsp; Sector transit</h3>
-          <p>Push through as many sectors as you can. Approach a cyan door or press E to open it. Amber means quarantine. Kill every creature in the sector to release the lock. Doors seal behind you.</p>
-          <h3>Light discipline</h3>
-          <p>The wide beam lights your path. Hold right mouse for a longer view. Creatures will follow the focused beam back to you.</p>
+          <p>Push through as many sectors as you can. Approach a cyan door or press E to open it. In quarantine, kill every creature to release the lock. A focused beam attracts them. Doors seal behind you.</p>
+          <h3>Engineering</h3>
+          <p>Use E at cyan screens. Release cargo exits from the balcony. Shoot yellow fuses through broken glass. Aim and press C to slow an arc gate for five seconds.</p>
           <h3>Cut the limbs</h3>
           <p>Use Stasis for five seconds of slow motion on a target. Sever a leg, then stomp the crawler or cut a second limb.</p>
           <h3>Salvage</h3>
@@ -129,7 +129,7 @@ export class Overlay {
         </div>
         <button id="back">${icon('<path d="M20 12H4m7-7-7 7 7 7"/>')} BACK <kbd>ESC</kbd></button>
       </article></div>
-      <footer><span>V 0.4</span><span>${icon(
+      <footer><span>V 0.5</span><span>${icon(
         '<path d="M3 16v-5a9 9 0 0 1 18 0v5M3 13h4v8H5a2 2 0 0 1-2-2zM21 13h-4v8h2a2 2 0 0 0 2-2z"/>'
       )} HEADPHONES RECOMMENDED</span></footer>`
     host.append(this.vignette, this.el)

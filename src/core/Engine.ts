@@ -86,7 +86,7 @@ export class Engine {
     const dt = Math.min(0.05, Math.max(0, (ms - this.previous) / 1000))
     this.previous = ms
     const { graphics: g, player: p, state: s, input } = this
-    const { boxes, enemies, pickups, combat } = this.world
+    const { boxes, enemies, pickups, combat, surfaces } = this.world
     const title = s.phase === 'title'
     const active = s.phase === 'playing'
     if (!active) this.overlay.update(dt)
@@ -98,7 +98,7 @@ export class Engine {
       g.pace(dt, p.inventory.open)
       s.elapsed += dt
       s.damageFlash = Math.max(0, s.damageFlash - dt * 2.7)
-      actions = p.update(dt, s.elapsed, input, boxes, enemies)
+      actions = p.update(dt, s.elapsed, input, boxes, enemies, surfaces)
       if (actions.fire) g.muzzleFlash(p.weapon.trajectory().origin)
       for (const e of enemies) e.update(dt, p, boxes, enemies)
     }
@@ -122,6 +122,7 @@ export class Engine {
       for (const enemy of enemies) {
         enemy.mesh.root.visible = !enemy.dormant && Math.abs(enemy.position.z - g.camera.position.z) < 32
       }
+      this.world.interact(dt, p, actions)
       pickups.update(dt, p, actions)
       combat.update(dt, p, actions)
       const slot = this.holo.update(g.camera, projection, p.inventory, p.hp, p.stasis.energy, this.clock)
