@@ -13,7 +13,7 @@ const controls = [
   ['Q / Space', 'Rotate barrel'],
   ['C / MMB', 'Cast Stasis while aiming'],
   ['F', 'Stomp crate or downed enemy'],
-  ['E', 'Use console / door / collect'],
+  ['E', 'Use / collect / sit / stand'],
   ['Tab / I', 'Open RIG Inventory'],
   ['R', 'Reload'],
   ['Esc', 'Pause'],
@@ -80,6 +80,7 @@ export class Overlay {
   readonly pointer = { x: 0, y: 0 }
   private readonly el = document.createElement('section')
   private readonly vignette = document.createElement('div')
+  private readonly bench = document.createElement('div')
   private readonly play: HTMLButtonElement
   private readonly menu: HTMLElement
   private readonly guide: HTMLElement
@@ -132,7 +133,8 @@ export class Overlay {
       <footer><span>V 0.5</span><span>${icon(
         '<path d="M3 16v-5a9 9 0 0 1 18 0v5M3 13h4v8H5a2 2 0 0 1-2-2zM21 13h-4v8h2a2 2 0 0 0 2-2z"/>'
       )} HEADPHONES RECOMMENDED</span></footer>`
-    host.append(this.vignette, this.el)
+    this.bench.className = 'bench-prompt'
+    host.append(this.vignette, this.bench, this.el)
     const get = <T extends HTMLElement>(s: string) => this.el.querySelector<T>(s)!
     this.play = get('#play')
     this.menu = get('.menu')
@@ -203,7 +205,13 @@ export class Overlay {
     }
   }
 
+  benchPrompt(action: string) {
+    const label = action ? `[ E ]   ${action}` : ''
+    if (this.bench.textContent !== label) this.bench.textContent = label
+  }
+
   show(phase: Phase, stats?: GameState) {
+    this.benchPrompt('')
     this.el.hidden = phase === 'playing'
     if (this.el.hidden) return
     this.navigate('main', false)

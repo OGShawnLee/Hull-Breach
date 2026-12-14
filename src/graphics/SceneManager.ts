@@ -228,7 +228,8 @@ export class SceneManager {
     dt: number,
     light: SuitLight,
     pointer: { x: number; y: number },
-    projection: number
+    projection: number,
+    sit: number
   ) {
     const cam = this.camera
     this.playerZ = position.z
@@ -258,7 +259,7 @@ export class SceneManager {
       this.torch.root.rotation.set(-0.12, 0.079, 0, 'YXZ')
     } else {
       const blend = (normal: number, inspecting: number) => T.MathUtils.lerp(normal, inspecting, projection)
-      cam.fov = blend(63 - 13 * aim, 50)
+      cam.fov = blend(63 - 13 * aim + 10 * sit, 50)
       // A short rise keeps the first shot on target. Offsets never accumulate into player look.
       const kick = this.reduced.matches ? 0 : 0.048 * this.kick * (1 - this.kick)
       const shake = this.reduced.matches ? 0 : 0.011 * this.shake
@@ -266,7 +267,7 @@ export class SceneManager {
       this.shake = Math.max(0, this.shake - dt * 5.8)
       cam.rotation.set(
         blend(pitch, -0.055) + kick + shake * Math.sin(time * 105),
-        yaw + 0.622 * projection + shake * Math.cos(time * 132),
+        yaw + 0.08 * sit + 0.622 * projection + shake * Math.cos(time * 132),
         0,
         'YXZ'
       )
@@ -274,11 +275,13 @@ export class SceneManager {
       cam.getWorldDirection(forward)
       origin.copy(position)
       // Swing around the right shoulder so the visor and the chest lens share the frame.
-      origin.y += blend(1.702 + 0.063 * (1 - aim) + bob, 1.39)
+      origin.y += blend(1.702 + 0.063 * (1 - aim) + bob, 1.39) - 0.31 * sit
       cam.position
         .copy(origin)
         .addScaledVector(lateral, blend(0.86 - 0.056 * aim, Math.min(0.84, cam.aspect * 0.43)))
         .addScaledVector(forward, blend(-2.15 + aim * 0.86, -1.34))
+      // Keep the boom above the backrest as the seated view tilts up to the canopy.
+      cam.position.y = T.MathUtils.lerp(cam.position.y, origin.y, sit)
       const length = clearance(origin, cam.position, boxes, 0.146)
       cam.position
         .sub(origin)

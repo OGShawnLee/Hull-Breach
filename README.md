@@ -40,6 +40,7 @@ Move the mouse across the menus to see the layers shift. Select **Back** or pres
 | Operate a console | **E** near a cyan screen | — |
 | Open bulkhead | Approach a cyan door or press **E** within 4.4 metres | — |
 | Collect or drop | Walk over a pickup or press **E** nearby | **X** drops the selected item or whole stack |
+| Rest in the arboretum | Press **E** in front of a bench to sit facing the tree | Press **E** again to stand. Time keeps passing. |
 | Reload or use | **R** reloads | **Enter** or **Space** uses a pack or reloads from Plasma Energy |
 | Toggle inventory | **Tab** or **I** | **Tab** or **I** |
 | Escape | Pause and release the mouse | Close the projection |

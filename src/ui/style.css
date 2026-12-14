@@ -16,6 +16,18 @@ body {
 [hidden] {
   display: none !important;
 }
+.bench-prompt {
+  position: absolute;
+  left: 50%;
+  bottom: 8%;
+  transform: translateX(-50%);
+  pointer-events: none;
+  font: bold 13px monospace;
+  text-transform: uppercase;
+  letter-spacing: 0.18em;
+  color: #c6f7ff;
+  text-shadow: 0 1px 4px #000, 0 0 10px #47b8cf;
+}
 #game > canvas {
   display: block;
   cursor: none;

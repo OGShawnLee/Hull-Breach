@@ -3,10 +3,11 @@ import { PlayerMesh } from '../graphics/meshes/PlayerMesh'
 import { clearance, slide, floorHeight } from '../physics/Collision'
 import type { Input } from '../core/Input'
 import type { EventBus } from '../core/EventBus'
-import type { PickupKind, Point, Surface } from '../world/LevelTypes'
+import type { PickupKind, Point, Room, Surface } from '../world/LevelTypes'
 import { PlasmaCutter, type Weapon } from './Weapon'
 import type { Enemy } from './Enemy'
 import { Stasis } from './Stasis'
+import { Reflection } from './Reflection'
 import { Inventory, itemTypes } from './Inventory'
 
 export interface Actions {
@@ -62,6 +63,7 @@ export class Player {
   readonly mesh = new PlayerMesh()
   readonly light = new SuitLight()
   readonly stasis = new Stasis()
+  readonly reflection = new Reflection()
   readonly position = this.mesh.root.position
   readonly weapon: Weapon
   readonly inventory: Inventory
@@ -95,6 +97,7 @@ export class Player {
     this.mesh.root.rotation.y = this.yaw = this.aim = this.bob = this.stride = this.speed = this.immunity = 0
     this.forward = this.strafe = this.sprint = this.turn = 0
     this.inventory.reset()
+    this.reflection.reset()
     this.weapon.reset()
     this.inspect = 0
     this.stompTime = 0
@@ -142,13 +145,16 @@ export class Player {
     input: Input,
     boxes: readonly T.Box3[],
     enemies: Enemy[],
-    surfaces: readonly Surface[]
+    surfaces: readonly Surface[],
+    room: Room
   ): Actions {
     this.immunity -= dt
     const inv = this.inventory
-    const toggled = input.pressed('Tab', 'KeyI')
+    const toggled = !this.reflection.active && input.pressed('Tab', 'KeyI')
     if (toggled) inv.toggle()
-    const browsing = inv.open || toggled
+    const available = !inv.open && !toggled && !input.down('Mouse2') && !this.stompTime && !this.weapon.reload
+    const reflecting = this.reflection.update(dt, this, room, input.collect, available)
+    const browsing = reflecting || inv.open || toggled
     if (browsing) {
       this.stompTime = 0
       this.aim = 0
@@ -201,6 +207,8 @@ export class Player {
     this.speed = T.MathUtils.damp(this.speed, dist > 0 ? (sprint ? 1 : 0.65) : 0, 13, dt)
     this.bob = 0.021 * this.speed * Math.cos(this.stride * 2)
     this.light.update(this.position, this.yaw, this.pitch, this.aim, this.bob)
+    const sit = this.reflection.pose
+    this.light.origin.y -= 0.31 * sit
     const shot = this.weapon.update(dt, browsing ? null : input)
     const norm = Math.hypot(x, z) || 1
     this.forward = T.MathUtils.damp(this.forward, -z / norm, 16, dt)
@@ -216,6 +224,7 @@ export class Player {
     const posePitch = T.MathUtils.lerp(this.pitch, -0.45, this.inspect)
     this.mesh.pose({
       time: t,
+      sit,
       stomp: phase,
       stride: this.stride,
       speed: this.speed,
@@ -230,7 +239,7 @@ export class Player {
       sprint: this.sprint,
       hurt: Math.max(0, (this.immunity - 0.5) / 0.32) ** 2,
     })
-    this.weapon.pose(this.mesh.grip, this.yaw, posePitch, this.aim, this.inspect)
+    this.weapon.pose(this.mesh.grip, this.yaw, posePitch - 0.85 * sit, this.aim, Math.max(this.inspect, sit))
     return {
       fire: shot,
       stasis: cast,

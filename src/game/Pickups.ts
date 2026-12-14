@@ -213,7 +213,7 @@ export class Pickups {
         d.denied = false
         d.manualOnly = false
       }
-      if (player.inventory.open || distance > (actions.collect ? 1.85 : 0.83)) continue
+      if (player.reflection.active || player.inventory.open || distance > (actions.collect ? 1.85 : 0.83)) continue
       if (!actions.collect && (d.age < 0.32 || d.manualOnly)) continue
       if (clearance(this.foot, p, this.boxes) < this.foot.distanceTo(p) - 0.01) continue
       if (actions.collect) actions.collect = false

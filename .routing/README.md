@@ -108,6 +108,8 @@ The canvas and visor use the same `cellX` and `cellY` helpers. Increment `Invent
 
 ### Circular Arboretum Sanctuary
 
+[Reflection.ts](../src/game/Reflection.ts) uses the four bench angles and radius in `garden`. On the plaza floor, E in front of a bench starts a reversible turn and sit. The same key returns the player to the saved standing position and view. Player consumes the input before devices and pickups and drives both PlayerMesh and SceneManager from the same pose. Simulation time continues without a rest bonus.
+
 The tree is centred in a 24.4 m wide, 32 m long room. Both sockets and overlooks stay at Y = 0. Each side descends 3.8 m over 8.1 m, crosses a 6.8 m flat strip and climbs 8.1 m to the opposite landing. The plaza spans 15.2 m between the inner rails. Benches follow a 5.3 m radius, leaving a continuous walk behind them. Floor patches meet only at matching heights. Keep the upper galleries at 4.5, 9 and 13.5 m out of the walkable surface list. `roomBounds` follows the angled walls, extends rails down to the plaza and fills the octagonal planter with boxes.
 
 `CorridorKit.prepare` advances the dedicated builder before fitting the common bulkheads. Batch rigid sections with vertex shading, keep the 390 blossom clusters in one instanced draw and animate petals as points. The windows have their own material so the power transition cannot brighten shared corridor materials. The scene lends the room its three lamps for the canopy, skylight and exit. All room-owned geometry, materials and maps live under the kit root for `disposeTree`, including during interrupted assembly.

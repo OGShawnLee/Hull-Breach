@@ -192,6 +192,7 @@ function leg(parent: T.Group, s: number) {
 }
 
 export interface Motion {
+  sit: number
   time: number
   stomp: number
   stride: number
@@ -383,7 +384,7 @@ export class PlayerMesh {
     const slam = T.MathUtils.smoothstep(m.stomp, 0.32, 0.5) * (1 - T.MathUtils.smoothstep(m.stomp, 0.5, 1))
     const reach = T.MathUtils.smoothstep(reload, 0.03, 0.33) * (1 - T.MathUtils.smoothstep(reload, 0.72, 1))
     const lift = 0.005 * breath - landing - 0.058 * hurt - 0.031 * sprint - 0.097 * slam
-    this.waist.position.set(lateral * 0.023, 0.94 + lift, 0)
+    this.waist.position.set(lateral * 0.023, 0.94 + lift - 0.31 * m.sit, 0)
     this.waist.rotation.set(
       -0.047 -
         0.126 * sprint +
@@ -395,6 +396,7 @@ export class PlayerMesh {
       0.03 + 0.048 * roll + 0.14 * m.turn - 0.095 * aim,
       0.023 * lateral - 0.05 * m.strafe - 0.095 * hurt
     )
+    this.waist.rotation.x -= 0.16 * sin(PI * m.sit)
     this.head.rotation.set(
       pitch * 0.72 + 0.041 + 0.055 * sprint + 0.012 * breath - 0.16 * working - 0.19 * hurt,
       0.11 * m.turn - 0.042 * roll + 0.04 * aim,
@@ -427,6 +429,10 @@ export class PlayerMesh {
       1.054 + 0.091 * aim + 0.28 * working + 0.14 * sprint + 0.064 * recoil - 0.46 * m.inspect
     this.right.hand.rotation.set(0.078 * recoil, 0, -0.58 * working)
     this.support(brace + reach, reload)
+    this.left.upper.rotation.x = T.MathUtils.lerp(this.left.upper.rotation.x, 0.4, m.sit)
+    this.left.fore.rotation.x = T.MathUtils.lerp(this.left.fore.rotation.x, 1.15, m.sit)
+    this.right.upper.rotation.x = T.MathUtils.lerp(this.right.upper.rotation.x, 0.28, m.sit)
+    this.right.fore.rotation.x = T.MathUtils.lerp(this.right.fore.rotation.x, 0.78, m.sit)
     // Place the feet along the movement vector and bend each knee through the return step.
     for (const { thigh, shin, foot, s } of this.legs) {
       const phase = stride + (s === 1 ? 0 : PI)
@@ -440,8 +446,11 @@ export class PlayerMesh {
         -s * 0.05,
         0.39 * travel * m.strafe + 0.033 * s
       )
-      shin.rotation.x = -knee
-      foot.rotation.x = knee - thigh.rotation.x - 0.28 * swing
+      thigh.position.y = T.MathUtils.lerp(thigh.position.y, 0.6, m.sit)
+      thigh.rotation.x = T.MathUtils.lerp(thigh.rotation.x, 1.32, m.sit)
+      const bend = T.MathUtils.lerp(knee, 1.32, m.sit)
+      shin.rotation.x = -bend
+      foot.rotation.x = bend - thigh.rotation.x - 0.28 * swing
       foot.rotation.z = -thigh.rotation.z
     }
   }

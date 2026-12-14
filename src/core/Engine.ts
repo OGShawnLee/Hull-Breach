@@ -98,7 +98,8 @@ export class Engine {
       g.pace(dt, p.inventory.open)
       s.elapsed += dt
       s.damageFlash = Math.max(0, s.damageFlash - dt * 2.7)
-      actions = p.update(dt, s.elapsed, input, boxes, enemies, surfaces)
+      actions = p.update(dt, s.elapsed, input, boxes, enemies, surfaces, this.world.active.level)
+      this.overlay.benchPrompt(p.reflection.prompt)
       if (actions.fire) g.muzzleFlash(p.weapon.trajectory().origin)
       for (const e of enemies) e.update(dt, p, boxes, enemies)
     }
@@ -116,7 +117,8 @@ export class Engine {
       dt,
       p.light,
       this.overlay.pointer,
-      projection
+      projection,
+      p.reflection.pose
     )
     if (actions) {
       for (const enemy of enemies) {
